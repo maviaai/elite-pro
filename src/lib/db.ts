@@ -111,7 +111,18 @@ async function createPgliteSql(): Promise<Sql> {
   // data survives source edits (it resets on dev-server restart).
   globalRef.__pgliteInstance__ ??= (async () => {
     const { PGlite } = await import("@electric-sql/pglite");
+    // Vercel unpacks the function at /var/task (read-only). The database itself
+    // must live on the writable temp disk. A real DATABASE_URL (see dbSource)
+    // is still the durable store across cold starts; this path only runs when
+    // that variable is unset. Local preview stays in memory so a restart is a
+    // clean desk and we never fight a leftover data directory.
+    const durableDir = process.env.VERCEL ? "/tmp/elite-pglite" : undefined;
+    if (durableDir) {
+      const { mkdirSync } = await import("node:fs");
+      mkdirSync(durableDir, { recursive: true });
+    }
     const pg = new PGlite({
+      ...(durableDir ? { dataDir: durableDir } : {}),
       parsers: {
         [OID_INT8]: Number,
         [OID_DATE]: identity,

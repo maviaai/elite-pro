@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { signOut } from "@/lib/auth/client";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
 
 const DOCK = [
   { to: "/", label: "Home", icon: Home },
@@ -30,6 +31,7 @@ const DOCK = [
 export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [menu, setMenu] = useState(false);
+  const { choice, setChoice } = useTheme();
 
   return (
     <div className="min-h-screen bg-bg text-fg">
@@ -79,6 +81,18 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
             <div className="mt-6 space-y-6 overflow-y-auto">
+              <div className="grid grid-cols-3 gap-2">
+                {(["light", "dark", "system"] as ThemeChoice[]).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setChoice(item)}
+                    className={`h-11 rounded-2xl text-sm capitalize ${choice === item ? "bg-accent text-[#1a1814]" : "bg-field"}`}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
               <MenuGroup title="Desk" onPick={() => setMenu(false)} items={[
                 { to: "/", label: "Home", icon: Home },
                 { to: "/explore", label: "Markets", icon: Compass },

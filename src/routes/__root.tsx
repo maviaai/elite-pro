@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
+import { ThemeProvider, THEME_BOOT } from "@/lib/theme";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { SplashGate } from "@/components/splash";
 import appCss from "../styles.css?url";
@@ -29,14 +30,17 @@ function Root() {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <HeadContent />
       </head>
       <body>
         <PreviewHostBridge />
         <AuthProvider>
-          <SplashGate>
-            <Outlet />
-          </SplashGate>
+          <ThemeProvider>
+            <SplashGate>
+              <Outlet />
+            </SplashGate>
+          </ThemeProvider>
         </AuthProvider>
         <Scripts />
       </body>

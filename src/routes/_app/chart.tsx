@@ -5,6 +5,7 @@ import { getCandles, getQuotes, type Bar, type Quote } from "@/lib/market";
 import { findInst, FRAMES, UNIVERSE } from "@/lib/universe";
 import { fmtPct, fmtPx } from "@/lib/format";
 import { PriceChart } from "@/components/price-chart";
+import { useTheme } from "@/lib/theme";
 
 export const Route = createFileRoute("/_app/chart")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/_app/chart")({
 function ChartPage() {
   const { symbol } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { resolved } = useTheme();
   const inst = findInst(symbol) ?? UNIVERSE[0];
   const [frame, setFrame] = useState("5m");
   const [bars, setBars] = useState<Bar[]>([]);
@@ -77,7 +79,7 @@ function ChartPage() {
       <div className="mt-4">
         {loading && <div className="h-[52vh] min-h-72 animate-pulse rounded-2xl bg-field" />}
         {!loading && bars.length > 0 && (
-          <PriceChart bars={bars} frame={frame} style={style} sma={sma} crosshair={crosshair} drawing={drawing} />
+          <PriceChart bars={bars} frame={frame} style={style} sma={sma} crosshair={crosshair} drawing={drawing} theme={resolved} />
         )}
         {!loading && bars.length === 0 && <p className="py-16 text-center text-sm text-muted">{note || "No candles for this symbol."}</p>}
       </div>

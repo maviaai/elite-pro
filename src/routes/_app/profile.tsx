@@ -3,14 +3,15 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { signOut } from "@/lib/auth/client";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { getDeskProfile } from "@/lib/account";
-import { PageTitle } from "@/components/bits";
+import { getDeskProfile, saveDeskPrefs } from "@/lib/account";
+import { PageTitle, fieldClass } from "@/components/bits";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
 
 export const Route = createFileRoute("/_app/profile")({ component: ProfilePage });
 
 const LINKS = [
-  { to: "/inbox", label: "Inbox" },
-  { to: "/settings", label: "Settings" },
+  { to: "/inbox", label: "Notifications" },
+  { to: "/settings", label: "Change password" },
   { to: "/alerts", label: "Price alerts" },
   { to: "/journal", label: "Trade journal" },
   { to: "/risk", label: "Risk calculator" },
@@ -19,32 +20,123 @@ const LINKS = [
 
 function ProfilePage() {
   const user = useCurrentUser();
-  const [username, setUsername] = useState<string | null>(null);
+  const { choice, setChoice } = useTheme();
+  const [username, setUsername] = useState("");
+  const [timezone, setTimezone] = useState("UTC");
+  const [language, setLanguage] = useState("en");
+  const [createdAt, setCreatedAt] = useState<string | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [providers, setProviders] = useState<string[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    getDeskProfile().then((profile) => setUsername(profile.username)).catch(() => setUsername(null));
-  }, []);
+    getDeskProfile()
+      .then((profile) => {
+        setUsername(profile.username ?? "");
+        setTimezone(profile.timezone || "UTC");
+        setLanguage(profile.language || "en");
+        setCreatedAt(profile.createdAt);
+        setVerified(profile.emailVerified);
+        setProviders(profile.providers);
+        if (profile.theme === "light" || profile.theme === "dark" || profile.theme === "system") {
+          setChoice(profile.theme);
+        }
+      })
+      .catch(() => undefined);
+  }, [setChoice]);
+
   const handle = (username || user?.displayName || "Trader").replace(/\s+/g, "");
   const initial = handle.slice(0, 1).toUpperCase();
+  const joined = createdAt ? new Date(createdAt).toLocaleDateString() : "—";
+
+  async function save() {
+    setError(null);
+    setNote(null);
+    try {
+      await saveDeskPrefs({ data: { timezone, language, theme: choice } });
+      setNote("Saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+    }
+  }
+
+  function pickTheme(next: ThemeChoice) {
+    setChoice(next);
+  }
 
   return (
     <main className="rise px-5 pt-8">
-      <PageTitle>Profile</PageTitle>
+      <PageTitle>Account</PageTitle>
       <div className="mt-6 flex items-center gap-3">
-        <span className="grid h-12 w-12 place-items-center rounded-full bg-field text-sm font-semibold">{initial}</span>
+        <span className="grid h-14 w-14 place-items-center rounded-full bg-accent-soft text-base font-semibold text-accent">{initial}</span>
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold tracking-wide">{handle.toUpperCase()}</span>
-          <span className="block text-sm text-muted">0 followers</span>
+          <span className="block font-semibold tracking-wide">{user?.displayName || handle}</span>
+          <span className="block truncate text-sm text-muted">{user?.primaryEmail}</span>
         </span>
-        <ChevronRight className="h-4 w-4 text-muted" />
+        <Link to="/settings" aria-label="Edit profile" className="text-muted">
+          <ChevronRight className="h-4 w-4" />
+        </Link>
       </div>
-      <div className="mt-5 rounded-2xl bg-accent-soft px-4 py-4">
-        <p className="font-semibold">Basic</p>
-        <p className="text-sm text-muted">Your plan</p>
+      <dl className="mt-5 grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-2xl bg-field px-4 py-3">
+          <dt className="text-muted">Username</dt>
+          <dd className="mt-1 font-medium">{username || "Not set"}</dd>
+        </div>
+        <div className="rounded-2xl bg-field px-4 py-3">
+          <dt className="text-muted">Joined</dt>
+          <dd className="mt-1 font-medium">{joined}</dd>
+        </div>
+        <div className="rounded-2xl bg-field px-4 py-3">
+          <dt className="text-muted">Email</dt>
+          <dd className="mt-1 font-medium">{verified ? "Verified" : "Unverified"}</dd>
+        </div>
+        <div className="rounded-2xl bg-field px-4 py-3">
+          <dt className="text-muted">Google</dt>
+          <dd className="mt-1 font-medium">{providers.includes("grok-google") ? "Connected" : "Not connected"}</dd>
+        </div>
+      </dl>
+
+      <h2 className="mt-8 text-lg font-semibold">Appearance</h2>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {(["light", "dark", "system"] as ThemeChoice[]).map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => pickTheme(item)}
+            className={`h-11 rounded-2xl text-sm capitalize ${choice === item ? "bg-accent text-[#1a1814]" : "bg-field"}`}
+          >
+            {item}
+          </button>
+        ))}
       </div>
-      <div className="mt-2">
+
+      <h2 className="mt-8 text-lg font-semibold">Preferences</h2>
+      <div className="mt-3 space-y-2">
+        <label className="block text-sm text-muted">
+          Timezone
+          <input className={`${fieldClass} mt-1`} value={timezone} onChange={(event) => setTimezone(event.target.value)} placeholder="UTC" />
+        </label>
+        <label className="block text-sm text-muted">
+          Language
+          <select className={`${fieldClass} mt-1`} value={language} onChange={(event) => setLanguage(event.target.value)}>
+            <option value="en">English</option>
+            <option value="ur">Urdu</option>
+            <option value="ar">Arabic</option>
+          </select>
+        </label>
+        <button type="button" className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg" onClick={() => void save()}>
+          Save preferences
+        </button>
+        {error && <p className="text-sm text-down">{error}</p>}
+        {note && <p className="text-sm text-up">{note}</p>}
+      </div>
+
+      <div className="mt-6">
         {LINKS.map((item) => (
-          <Link key={item.to} to={item.to} className="flex h-12 items-center border-b border-line text-sm">
+          <Link key={item.to} to={item.to} className="flex h-12 items-center justify-between border-b border-line text-sm">
             {item.label}
+            <ChevronRight className="h-4 w-4 text-muted" />
           </Link>
         ))}
         <button type="button" className="flex h-12 w-full items-center text-sm" onClick={() => { void signOut("/login"); }}>

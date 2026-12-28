@@ -49,10 +49,52 @@ export const getDeskProfile = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const sql = await getSql();
-    const rows = await sql<{ username: string | null }>`
-      select username from profiles where user_id = ${context.userId} limit 1
+    const rows = await sql<{
+      username: string | null;
+      timezone: string | null;
+      language: string | null;
+      theme: string | null;
+      created_at: string | null;
+      verified: boolean | null;
+    }>`
+      select p.username, p.timezone, p.language, p.theme,
+             u."createdAt"::text as created_at, u."emailVerified" as verified
+      from "user" u
+      left join profiles p on p.user_id = u.id
+      where u.id = ${context.userId}
+      limit 1
     `;
-    return { username: rows[0]?.username ?? null };
+    const accounts = await sql<{ providerId: string }>`
+      select "providerId" from "account" where "userId" = ${context.userId}
+    `;
+    const row = rows[0];
+    return {
+      username: row?.username ?? null,
+      timezone: row?.timezone ?? "UTC",
+      language: row?.language ?? "en",
+      theme: row?.theme ?? "system",
+      createdAt: row?.created_at ?? null,
+      emailVerified: Boolean(row?.verified),
+      providers: accounts.map((account) => account.providerId),
+    };
+  });
+
+export const saveDeskPrefs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: { timezone?: string; language?: string; theme?: string }) => ({
+    timezone: String(raw?.timezone ?? "UTC").slice(0, 64),
+    language: String(raw?.language ?? "en").slice(0, 8),
+    theme: raw?.theme === "light" || raw?.theme === "dark" || raw?.theme === "system" ? raw.theme : "system",
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await sql`
+      insert into profiles (user_id, timezone, language, theme)
+      values (${context.userId}, ${data.timezone}, ${data.language}, ${data.theme})
+      on conflict (user_id) do update
+      set timezone = ${data.timezone}, language = ${data.language}, theme = ${data.theme}
+    `;
+    return data;
   });
 
 async function ensureWatch(userId: string) {
