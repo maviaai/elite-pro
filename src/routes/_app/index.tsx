@@ -1,48 +1,99 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Bell,
+  BookOpen,
+  CandlestickChart,
+  CircleAlert,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { addWatch, listWatch, removeWatch } from "@/lib/account";
 import { getQuotes, type Quote } from "@/lib/market";
 import { EXPLORE_CARDS, UNIVERSE } from "@/lib/universe";
 import { fmtPct, fmtPx } from "@/lib/format";
-import { Badge, PageTitle, fieldClass } from "@/components/bits";
+import { Badge, fieldClass } from "@/components/bits";
+import { useCurrentUser } from "@/lib/auth/use-current-user";
 
 export const Route = createFileRoute("/_app/")({ component: HomePage });
+type WatchItem = { id: number; list_name: string; symbol: string };
 
 function HomePage() {
+  const user = useCurrentUser();
   const [rows, setRows] = useState<Quote[] | null>(null);
-  const [items, setItems] = useState<{ id: number; list_name: string; symbol: string }[] | null>(null);
+  const [items, setItems] = useState<WatchItem[] | null>(null);
   const [list, setList] = useState("My list");
   const [adding, setAdding] = useState(false);
   const [listName, setListName] = useState("");
   const [symbol, setSymbol] = useState("EURUSD");
-  const [error, setError] = useState<string | null>(null);
+  const [watchError, setWatchError] = useState("");
+  const [quoteError, setQuoteError] = useState("");
+  const [lastChecked, setLastChecked] = useState<number | null>(null);
+  const [loadingQuotes, setLoadingQuotes] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [query, setQuery] = useState("");
 
-  async function reload() {
-    const next = await listWatch();
-    setItems(next);
-    const names = [...new Set(next.map((item) => item.list_name))];
-    setList((current) => (names.includes(current) ? current : names[0] ?? "My list"));
-  }
-
-  useEffect(() => {
-    let cancel = false;
-    const pull = () => {
-      getQuotes().then((quotes) => { if (!cancel) setRows(quotes); }).catch(() => { if (!cancel) setError("Quotes unavailable"); });
-    };
-    pull();
-    const timer = window.setInterval(pull, 30000);
-    reload().catch((err: unknown) => { if (!cancel) setError(err instanceof Error ? err.message : "Could not load your list"); });
-    return () => { cancel = true; window.clearInterval(timer); };
+  const reload = useCallback(async () => {
+    try {
+      const next = await listWatch();
+      setItems(next);
+      const names = [...new Set(next.map((item) => item.list_name))];
+      setList((current) =>
+        names.includes(current) ? current : (names[0] ?? "My list"),
+      );
+      setWatchError("");
+    } catch {
+      setWatchError("Your watchlist could not load. Please try again.");
+    }
   }, []);
+  const pull = useCallback(async () => {
+    setLoadingQuotes(true);
+    try {
+      const quotes = await getQuotes();
+      setRows(quotes);
+      setQuoteError(
+        quotes.some((q) => q.price != null)
+          ? ""
+          : "Market data is currently unavailable.",
+      );
+      setLastChecked(Date.now());
+    } catch {
+      setQuoteError("Market data could not be refreshed.");
+    } finally {
+      setLoadingQuotes(false);
+    }
+  }, []);
+  useEffect(() => {
+    void pull();
+    void reload();
+    const timer = window.setInterval(() => void pull(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [pull, reload]);
 
-  const names = useMemo(() => [...new Set((items ?? []).map((item) => item.list_name))], [items]);
-  const visible = (items ?? []).filter((item) => item.list_name === list);
+  const names = useMemo(
+    () => [...new Set((items ?? []).map((item) => item.list_name))],
+    [items],
+  );
   const bySymbol = new Map((rows ?? []).map((row) => [row.symbol, row]));
-  const overview = EXPLORE_CARDS.map((symbol) => bySymbol.get(symbol)).filter((row): row is Quote => Boolean(row));
-  const groups = ["Metals", "Indices", "Stocks and Forex", "Crypto"];
+  const cardSymbols = EXPLORE_CARDS.map((sym) =>
+    UNIVERSE.find((inst) => inst.symbol === sym)!,
+  );
+  const visible = (items ?? []).filter(
+    (item) =>
+      item.list_name === list &&
+      `${item.symbol} ${UNIVERSE.find((inst) => inst.symbol === item.symbol)?.name ?? ""}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
 
   async function onAdd() {
-    setError(null);
+    if (pending) return;
+    setPending(true);
+    setWatchError("");
     try {
       const name = (listName.trim() || list).slice(0, 32);
       await addWatch({ data: { list: name, symbol } });
@@ -50,80 +101,333 @@ function HomePage() {
       setListName("");
       setList(name);
       await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add that symbol");
+    } catch {
+      setWatchError("Could not save the symbol. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+  async function onRemove(id: number) {
+    if (pending) return;
+    setPending(true);
+    setWatchError("");
+    try {
+      await removeWatch({ data: id });
+      await reload();
+    } catch {
+      setWatchError("Could not remove the symbol. Please try again.");
+    } finally {
+      setPending(false);
     }
   }
 
   return (
-    <main className="rise px-5 pt-8">
-      <PageTitle>Home</PageTitle>
-      <p className="mt-2 text-sm text-muted">Market overview and your watchlist. Prices are public prints.</p>
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {overview.length === 0 && Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-field" />)}
-        {overview.map((row) => (
-          <Link key={row.symbol} to="/chart" search={{ symbol: row.symbol }} className="rounded-2xl bg-field p-4">
-            <p className="text-sm text-muted">{row.name}</p>
-            <p className="mt-2 text-lg font-semibold tabular-nums">{fmtPx(row.price)}</p>
-            <p className={`text-sm tabular-nums ${row.changePct == null ? "text-muted" : row.changePct >= 0 ? "text-up" : "text-down"}`}>{fmtPct(row.changePct)}</p>
-          </Link>
-        ))}
-      </div>
-
-      <h2 className="mt-8 text-xl font-semibold">Watchlist</h2>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {names.map((name) => (
-          <button key={name} type="button" onClick={() => setList(name)} className={`h-10 rounded-full px-4 text-sm font-medium ${name === list ? "bg-ink text-bg" : "bg-field text-fg"}`}>
-            {name}
-          </button>
-        ))}
-        <button type="button" onClick={() => setAdding((v) => !v)} className="h-10 rounded-full bg-field px-4 text-sm font-medium">
-          + Add list
+    <main className="rise px-4 pt-6 sm:px-7 lg:px-8 lg:pt-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            Market overview
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            {user?.displayName
+              ? `Welcome, ${user.displayName.split(" ")[0]}. `
+              : ""}
+            Monitor markets and manage your watchlist.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void pull()}
+          disabled={loadingQuotes}
+          className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-medium"
+        >
+          <RefreshCw
+            className={`size-4 ${loadingQuotes ? "animate-spin" : ""}`}
+          />
+          {loadingQuotes ? "Refreshing…" : "Refresh"}
         </button>
       </div>
-      {adding && (
-        <div className="mt-4 space-y-2 rounded-2xl border border-line p-3">
-          <input className={fieldClass} placeholder="List name" value={listName} onChange={(e) => setListName(e.target.value)} />
-          <select className={fieldClass} value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-            {UNIVERSE.map((item) => <option key={item.symbol} value={item.symbol}>{item.symbol} · {item.name}</option>)}
-          </select>
-          <button type="button" onClick={() => void onAdd()} className="h-11 w-full rounded-2xl bg-accent text-sm font-medium text-bg">Save</button>
+      <section className="mt-7" aria-label="Market snapshot">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Market snapshot</h2>
+          <span className="text-xs text-muted">
+            {lastChecked
+              ? `Checked ${new Date(lastChecked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+              : "Public market data"}{" "}
+            · may be delayed
+          </span>
         </div>
-      )}
-      {error && <p className="mt-4 text-sm text-down">{error}</p>}
-      <div className="mt-4">
-        {items === null && <p className="text-sm text-muted">Loading your list…</p>}
-        {groups.map((group) => {
-          const known = visible.filter((item) => (bySymbol.get(item.symbol)?.group ?? "Stocks and Forex") === group);
-          if (!known.length) return null;
-          return (
-            <section key={group} className="mb-2">
-              {group !== "Metals" && <p className="mt-4 mb-1 text-sm text-muted">{group}</p>}
-              {known.map((item) => {
-                const quote = bySymbol.get(item.symbol);
-                const up = (quote?.changePct ?? 0) >= 0;
-                return (
-                  <div key={item.id} className="flex items-center gap-3 border-b border-line py-3">
-                    <Link to="/chart" search={{ symbol: item.symbol }} className="flex min-w-0 flex-1 items-center gap-3">
-                      <Badge text={quote?.badge ?? item.symbol.slice(0, 2)} tone={quote?.tone ?? "ink"} />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold">{item.symbol}</span>
-                        <span className="block truncate text-sm text-muted">{quote?.name ?? "Listed symbol"}</span>
-                      </span>
-                    </Link>
-                    <span className="text-right">
-                      <span className="block text-sm font-semibold tabular-nums">{fmtPx(quote?.price ?? null)}</span>
-                      <span className={`block text-sm tabular-nums ${quote?.changePct == null ? "text-muted" : up ? "text-up" : "text-down"}`}>{fmtPct(quote?.changePct ?? null)}</span>
-                    </span>
-                    <button type="button" aria-label={`Remove ${item.symbol}`} className="text-xs text-faint" onClick={() => void removeWatch({ data: item.id }).then(reload)}>
-                      ✕
-                    </button>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {cardSymbols.map((inst) => {
+            const row = bySymbol.get(inst.symbol);
+            const change = row?.changePct;
+            const rising = change != null && change >= 0;
+            return (
+              <Link
+                key={inst.symbol}
+                to="/chart"
+                search={{ symbol: inst.symbol }}
+                className="rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-accent sm:p-5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-muted">
+                      {inst.symbol}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold">{inst.name}</p>
                   </div>
-                );
-              })}
-            </section>
-          );
-        })}
+                  <Badge text={inst.badge} tone={inst.tone} />
+                </div>
+                <p className="mt-4 text-xl font-semibold tabular-nums sm:text-2xl">
+                  {rows === null && !quoteError
+                    ? "…"
+                    : fmtPx(row?.price ?? null)}
+                </p>
+                <div
+                  className={`mt-1 flex items-center gap-1 text-xs font-medium tabular-nums ${change == null ? "text-muted" : rising ? "text-up" : "text-down"}`}
+                >
+                  {change != null &&
+                    (rising ? (
+                      <ArrowUpRight className="size-4" />
+                    ) : (
+                      <ArrowDownRight className="size-4" />
+                    ))}
+                  {fmtPct(change ?? null)}
+                  {row?.price == null && rows !== null ? " · Unavailable" : ""}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+        {quoteError && (
+          <div
+            role="status"
+            className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm text-muted"
+          >
+            <CircleAlert className="size-4 shrink-0 text-accent" />
+            {quoteError} Quotes are not estimated.
+          </div>
+        )}
+      </section>
+      <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <section className="min-w-0 rounded-2xl border border-line bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4 sm:p-5">
+            <div>
+              <h2 className="text-lg font-semibold">Watchlist</h2>
+              <p className="mt-1 text-xs text-muted">
+                {items === null
+                  ? "Loading your instruments"
+                  : `${visible.length} instruments`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAdding((v) => !v);
+                setListName(list);
+              }}
+              className="flex h-10 items-center gap-2 rounded-xl bg-accent px-3 text-sm font-semibold text-bg"
+            >
+              <Plus className="size-4" />
+              Add symbol
+            </button>
+          </div>
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap gap-2">
+              {(names.length ? names : ["My list"]).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={name === list}
+                  onClick={() => setList(name)}
+                  className={`rounded-lg px-3 py-2 text-xs font-medium ${name === list ? "bg-accent-soft text-accent" : "bg-field text-muted"}`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border border-line bg-bg px-3">
+              <Search className="size-4 shrink-0 text-muted" />
+              <input
+                aria-label="Search watchlist"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search watchlist"
+                className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
+              />
+            </div>
+            {adding && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void onAdd();
+                }}
+                className="space-y-3 rounded-xl border border-line bg-bg p-3"
+              >
+                <label className="block text-xs font-medium text-muted">
+                  List name
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={listName}
+                    maxLength={32}
+                    onChange={(event) => setListName(event.target.value)}
+                    placeholder="My list"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-muted">
+                  Instrument
+                  <select
+                    className={`${fieldClass} mt-1`}
+                    value={symbol}
+                    onChange={(event) => setSymbol(event.target.value)}
+                  >
+                    {UNIVERSE.map((inst) => (
+                      <option key={inst.symbol} value={inst.symbol}>
+                        {inst.symbol} · {inst.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={pending}
+                    className="h-10 flex-1 rounded-xl bg-accent font-medium text-bg"
+                  >
+                    {pending ? "Saving…" : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    className="h-10 rounded-xl border border-line px-4 text-sm"
+                    onClick={() => setAdding(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+            {watchError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-field p-3 text-sm"
+              >
+                <span>{watchError}</span>
+                <button
+                  type="button"
+                  onClick={() => void reload()}
+                  className="font-semibold text-accent"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-y border-line bg-bg px-4 py-2.5 text-xs font-medium text-muted sm:px-5">
+            <span>Instrument</span>
+            <span>Price / Change</span>
+            <span className="w-7">
+              <span className="sr-only">Action</span>
+            </span>
+          </div>
+          {items === null && !watchError ? (
+            <div className="p-5 text-sm text-muted">
+              Loading your watchlist…
+            </div>
+          ) : !visible.length && !watchError ? (
+            <div className="p-8 text-center">
+              <p className="font-medium">
+                {query ? "No matching instruments" : "Your watchlist is empty"}
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                {query
+                  ? "Try a different search."
+                  : "Add an instrument to keep it close at hand."}
+              </p>
+            </div>
+          ) : (
+            visible.map((item) => {
+              const quote = bySymbol.get(item.symbol);
+              const inst = UNIVERSE.find((i) => i.symbol === item.symbol);
+              return (
+                <div
+                  key={item.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 sm:px-5"
+                >
+                  <Link
+                    to="/chart"
+                    search={{ symbol: item.symbol }}
+                    className="flex min-w-0 items-center gap-3"
+                  >
+                    <Badge
+                      text={inst?.badge ?? item.symbol.slice(0, 2)}
+                      tone={inst?.tone ?? "ink"}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">
+                        {item.symbol}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {inst?.name ?? "Listed symbol"}
+                      </span>
+                    </span>
+                  </Link>
+                  <span className="text-right">
+                    <span className="block text-sm font-semibold tabular-nums">
+                      {fmtPx(quote?.price ?? null)}
+                    </span>
+                    <span
+                      className={`block text-xs tabular-nums ${quote?.changePct == null ? "text-muted" : quote.changePct >= 0 ? "text-up" : "text-down"}`}
+                    >
+                      {fmtPct(quote?.changePct ?? null)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    aria-label={`Remove ${item.symbol}`}
+                    onClick={() => void onRemove(item.id)}
+                    className="grid size-8 place-items-center rounded-lg text-muted hover:bg-field hover:text-down"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </section>
+        <aside className="space-y-3">
+          <section className="rounded-2xl border border-line bg-surface p-5">
+            <h2 className="text-base font-semibold">Trading tools</h2>
+            <div className="mt-4 space-y-2">
+              <Link
+                to="/chart"
+                search={{ symbol: "XAUUSD" }}
+                className="flex items-center gap-3 rounded-xl border border-line p-3 text-sm font-medium hover:bg-field"
+              >
+                <CandlestickChart className="size-5 text-accent" />
+                Open chart
+              </Link>
+              <Link
+                to="/alerts"
+                className="flex items-center gap-3 rounded-xl border border-line p-3 text-sm font-medium hover:bg-field"
+              >
+                <Bell className="size-5 text-accent" />
+                Price alerts
+              </Link>
+              <Link
+                to="/journal"
+                className="flex items-center gap-3 rounded-xl border border-line p-3 text-sm font-medium hover:bg-field"
+              >
+                <BookOpen className="size-5 text-accent" />
+                Trade journal
+              </Link>
+            </div>
+          </section>
+          <p className="px-2 text-xs leading-relaxed text-muted">
+            Quote feeds are public market prints, not execution prices. Elite
+            Pro does not place orders.
+          </p>
+        </aside>
       </div>
     </main>
   );

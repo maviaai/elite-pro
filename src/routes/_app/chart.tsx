@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X } from "lucide-react";
-import { getCandles, type Bar, type CandlePack } from "@/lib/market";
-import { binanceCandles } from "@/lib/binance-public";
-import { BINANCE_SYMBOL, findFrame, findInst, framesFor, UNIVERSE, type Frame } from "@/lib/universe";
+import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X, Radio, RefreshCw, ArrowRight } from "lucide-react";
+import type { Bar } from "@/lib/market";
+import { useMarketChart, type ChartStatus } from "@/lib/use-market-chart";
+import { findFrame, findInst, framesFor, UNIVERSE, type Frame } from "@/lib/universe";
 import { fmtChange, fmtPct } from "@/lib/format";
 import { fieldClass } from "@/components/bits";
 import { PriceChart, type ChartStyle, type ChartTool, type PriceChartHandle } from "@/components/price-chart";
@@ -26,7 +26,6 @@ export const Route = createFileRoute("/_app/chart")({
   component: ChartPage,
 });
 
-type Status = "connecting" | "live" | "updating" | "delayed" | "closed" | "reconnecting" | "down";
 type Sheet = "symbol" | "frame" | "draw" | "ind" | "more" | null;
 
 const TOOLS: { id: ChartTool; label: string }[] = [
@@ -71,29 +70,12 @@ function readDrawings(symbol: string): Drawing[] {
   }
 }
 
-function mergeBars(prev: Bar[], next: Bar[]) {
-  const map = new Map<number, Bar>();
-  for (const bar of next) map.set(bar.time, bar);
-  const last = next[next.length - 1]?.time ?? 0;
-  for (const bar of prev) if (bar.time >= last) map.set(bar.time, bar);
-  return [...map.values()].sort((a, b) => a.time - b.time);
-}
-
-function statusOf(pack: CandlePack, live: boolean): Status {
-  if (!pack.bars.length) return "down";
-  if (pack.source === "binance") return live ? "live" : "updating";
-  if (pack.marketState === "CLOSED") return "closed";
-  return "delayed";
-}
-
 function ChartPage() {
   const { symbol } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { resolved, choice, setChoice } = useTheme();
   const inst = findInst(symbol) ?? UNIVERSE[0];
   const chartRef = useRef<PriceChartHandle>(null);
-  const anchorRef = useRef<number | null>(null);
-  const liveRef = useRef(false);
   const [prefsReady, setPrefsReady] = useState(false);
   const [frame, setFrame] = useState("5m");
   const [style, setStyle] = useState<ChartStyle>("candle");
@@ -102,14 +84,8 @@ function ChartPage() {
   const [crosshair, setCrosshair] = useState(true);
   const [grid, setGrid] = useState(true);
   const [showDrawings, setShowDrawings] = useState(true);
-  const [bars, setBars] = useState<Bar[]>([]);
-  const [price, setPrice] = useState<number | null>(null);
-  const [change, setChange] = useState<number | null>(null);
-  const [changePct, setChangePct] = useState<number | null>(null);
-  const [source, setSource] = useState<CandlePack["source"]>("none");
-  const [note, setNote] = useState("Connecting");
-  const [status, setStatus] = useState<Status>("connecting");
-  const [loading, setLoading] = useState(true);
+  const effectiveFrame = frame === "1s" && inst.group !== "Crypto" ? "1m" : findFrame(frame).id;
+  const { bars, price, change, changePct, source, note, status, loading, asOf, retry } = useMarketChart(inst.symbol, effectiveFrame);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [spacing, setSpacing] = useState(6);
   const [spacingOpen, setSpacingOpen] = useState(false);
@@ -154,125 +130,7 @@ function ChartPage() {
     return () => window.clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    let stop = false;
-    let timer = 0;
-    liveRef.current = false;
-    setBars([]);
-    setHover(null);
-    setPrice(null);
-    setChange(null);
-    setChangePct(null);
-    setLoading(true);
-    setStatus("connecting");
-    const load = async (first: boolean) => {
-      try {
-        const spec = findFrame(frame);
-        const pair = BINANCE_SYMBOL[inst.symbol];
-        const direct = pair ? await binanceCandles(pair, spec.binance) : null;
-        const pack = direct ?? (await getCandles({ data: { symbol: inst.symbol, frame } }));
-        if (stop) return;
-        setNote(pack.note || "Chart feed unavailable");
-        setSource(pack.source);
-        if (pack.price != null && pack.change != null) anchorRef.current = pack.price - pack.change;
-        if (!pack.bars.length) {
-          if (first) setBars([]);
-          setStatus("down");
-        } else {
-          setBars((prev) => (first || !prev.length ? pack.bars : mergeBars(prev, pack.bars)));
-          setPrice(pack.price);
-          setChange(pack.change);
-          setChangePct(pack.changePct);
-          setStatus(statusOf(pack, liveRef.current));
-        }
-        const wait = pack.source === "binance" ? 20_000 : 8_000;
-        if (!stop) timer = window.setTimeout(() => void load(false), wait);
-      } catch {
-        if (stop) return;
-        setStatus((prev) => (prev === "live" || prev === "delayed" || prev === "updating" ? "reconnecting" : "down"));
-        setNote("Chart feed unavailable");
-        if (!stop) timer = window.setTimeout(() => void load(false), 8_000);
-      } finally {
-        if (!stop) setLoading(false);
-      }
-    };
-    void load(true);
-    return () => {
-      stop = true;
-      window.clearTimeout(timer);
-    };
-  }, [inst.symbol, frame]);
-
-  useEffect(() => {
-    const pair = BINANCE_SYMBOL[inst.symbol];
-    if (!pair || source !== "binance") return;
-    let stop = false;
-    let ws: WebSocket | null = null;
-    let retry = 0;
-    let raf = 0;
-    let pending: Bar | null = null;
-    const spec = findFrame(frame);
-    const connect = () => {
-      if (stop) return;
-      ws = new WebSocket(`wss://stream.binance.com:9443/ws/${pair.toLowerCase()}@kline_${spec.binance}`);
-      ws.onmessage = (event) => {
-        let payload: { k?: { t: number; o: string; h: string; l: string; c: string; v: string } };
-        try {
-          payload = JSON.parse(String(event.data)) as typeof payload;
-        } catch {
-          return;
-        }
-        const candle = payload.k;
-        if (!candle) return;
-        const next: Bar = {
-          time: Math.floor(candle.t / 1000),
-          open: Number(candle.o),
-          high: Number(candle.h),
-          low: Number(candle.l),
-          close: Number(candle.c),
-          volume: Number(candle.v) || 0,
-        };
-        if (![next.open, next.high, next.low, next.close].every(Number.isFinite)) return;
-        pending = next;
-        if (raf) return;
-        raf = window.requestAnimationFrame(() => {
-          raf = 0;
-          const bar = pending;
-          if (!bar || stop) return;
-          liveRef.current = true;
-          setBars((prev) => {
-            if (!prev.length) return [bar];
-            const last = prev[prev.length - 1];
-            if (last.time === bar.time) return [...prev.slice(0, -1), bar];
-            if (bar.time > last.time) return [...prev, bar];
-            return prev;
-          });
-          setPrice(bar.close);
-          const anchor = anchorRef.current;
-          if (anchor != null && anchor !== 0) {
-            setChange(bar.close - anchor);
-            setChangePct(((bar.close - anchor) / anchor) * 100);
-          }
-          setStatus("live");
-          setNote("Binance spot");
-        });
-      };
-      ws.onclose = () => {
-        if (stop) return;
-        liveRef.current = false;
-        setStatus("reconnecting");
-        retry = window.setTimeout(connect, 1500);
-      };
-      ws.onerror = () => ws?.close();
-    };
-    connect();
-    return () => {
-      stop = true;
-      window.clearTimeout(retry);
-      window.cancelAnimationFrame(raf);
-      ws?.close();
-    };
-  }, [inst.symbol, frame, source]);
+  useEffect(() => { setHover(null); }, [inst.symbol, effectiveFrame]);
 
   const saveDrawings = useCallback((next: Drawing[]) => {
     setDrawings(next);
@@ -288,10 +146,12 @@ function ChartPage() {
   }, []);
 
   const frames = framesFor(inst.group);
-  const activeFrame = findFrame(frame);
+  const activeFrame = findFrame(effectiveFrame);
   const last = bars[bars.length - 1];
   const up = (changePct ?? 0) >= 0;
-  const remain = last ? nextBucketRemain(last.time, activeFrame.id, activeFrame.seconds, now) : 0;
+  const remain = last && status === "live" && source === "binance" ? Math.max(0, candleCloseMs(last.time, activeFrame.id, activeFrame.seconds) - now) : 0;
+  const title = inst.symbol === "XAUUSD" && source === "yahoo" ? "Gold futures (GC=F)" : inst.title;
+  const feedTime = asOf ? new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(asOf) : null;
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return UNIVERSE;
@@ -317,8 +177,8 @@ function ChartPage() {
     <main className="flex h-full min-h-0 flex-col bg-bg">
       <header className="flex items-center gap-2 px-3 pt-3">
         <button type="button" onClick={() => setSheet("symbol")} className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-bg px-1.5 pr-3 shadow-[var(--shadow-dock)]">
-          <GoldMark />
-          <span className="truncate text-sm font-semibold">{inst.title}</span>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-field text-xs font-bold text-accent">{inst.badge}</span>
+          <span className="truncate text-sm font-semibold">{title}</span>
           <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted" />
         </button>
         <button type="button" aria-label="Chart settings" onClick={() => setSheet("more")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-bg shadow-[var(--shadow-dock)]">
@@ -328,19 +188,29 @@ function ChartPage() {
           <X className="h-5 w-5" />
         </Link>
       </header>
-      <div className="flex items-center gap-3 px-4 pb-1 pt-2">
-        <p className="min-w-0 truncate text-[17px] font-medium tabular-nums tracking-tight">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pb-1 pt-3">
+        <p className="min-w-0 font-semibold tabular-nums tracking-tight text-xl">
           {quotePx(price)}{" "}
-          <span className={change == null ? "text-muted" : up ? "text-up" : "text-down"}>
+          <span className={`text-xs font-medium ${change == null ? "text-muted" : up ? "text-up" : "text-down"}`}>
             {fmtChange(change, price)} ({fmtPct(changePct)})
           </span>
         </p>
+        <div className="flex items-center gap-1.5 rounded-full border border-line bg-field px-2.5 py-1 text-[11px] font-semibold" role="status" aria-live="polite">
+          <span className={`size-2 rounded-full ${status === "live" ? "bg-up motion-safe:animate-pulse" : status === "down" ? "bg-down" : "bg-accent"}`} />
+          {labelFor(status)}
+        </div>
       </div>
-      <div className="relative px-4 pb-1">
+      <div className="flex items-center justify-between gap-2 px-4 pb-2 text-[11px] text-muted">
+        <span className="min-w-0 truncate" title={note}>{note}</span>
+        {feedTime && <span className="shrink-0 tabular-nums" title="Time of last provider update (local time)">{feedTime}</span>}
+      </div>
+      <div className="relative flex items-center gap-2 px-4 pb-2">
         <button type="button" aria-label="Bar spacing" onClick={() => setSpacingOpen((open) => !open)} className="flex h-8 items-center gap-1 rounded-lg border border-line bg-bg px-2 text-sm font-medium">
           <ChevronDown className="h-3.5 w-3.5 text-muted" />
           {spacing}
         </button>
+        <button type="button" onClick={() => chartRef.current?.follow()} disabled={!bars.length} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg border border-line bg-bg px-2 text-xs font-medium disabled:opacity-40"><Radio className="size-3.5" />Latest <ArrowRight className="size-3" /></button>
+        <button type="button" aria-label="Reconnect price feed" title="Reconnect price feed" onClick={retry} className="grid size-8 place-items-center rounded-lg border border-line bg-bg"><RefreshCw className="size-3.5" /></button>
         {spacingOpen && (
           <div className="absolute left-4 top-9 z-20 flex gap-1 rounded-xl border border-line bg-bg p-1 shadow-[var(--shadow-dock)]">
             {[4, 6, 8, 12].map((item) => (
@@ -349,19 +219,20 @@ function ChartPage() {
           </div>
         )}
       </div>
-      {hover && (
-        <p className="px-4 pb-1 text-xs tabular-nums text-muted">
-          O {quotePx(hover.open)} H {quotePx(hover.high)} L {quotePx(hover.low)} C {quotePx(hover.close)}
+      {(hover ?? last) && (
+        <p className="flex flex-wrap gap-x-2 gap-y-0.5 px-4 pb-2 text-[10px] tabular-nums text-muted sm:text-xs">
+          <span>O {quotePx((hover ?? last).open)}</span><span>H {quotePx((hover ?? last).high)}</span>
+          <span>L {quotePx((hover ?? last).low)}</span><span className={(hover ?? last).close >= (hover ?? last).open ? "text-up" : "text-down"}>C {quotePx((hover ?? last).close)}</span>
         </p>
       )}
       <div className="relative min-h-0 flex-1">
         {loading && bars.length === 0 && <div className="h-full animate-pulse bg-field" />}
-        {!loading && bars.length === 0 && <p className="grid h-full place-items-center px-8 text-center text-sm text-muted">{note || "No candles for this symbol."}</p>}
+        {!loading && bars.length === 0 && <div className="grid h-full place-content-center gap-3 px-8 text-center text-sm text-muted"><p>{note || "No candles for this symbol."}</p><button onClick={retry} type="button" className="mx-auto flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-fg"><RefreshCw className="size-4" />Retry feed</button></div>}
         {bars.length > 0 && (
           <PriceChart
             ref={chartRef}
             bars={bars}
-            resetKey={`${inst.symbol}:${frame}`}
+            resetKey={`${inst.symbol}:${effectiveFrame}:${source}`}
             frameSeconds={activeFrame.seconds}
             style={style}
             theme={resolved}
@@ -375,14 +246,14 @@ function ChartPage() {
             selectedId={selectedId}
             textLabel={textLabel}
             spacing={spacing}
-            priceText={quotePx(price)}
+            priceText={quotePx(last?.close ?? null)}
             countdown={remain > 0 ? fmtRemain(remain) : ""}
             onDrawings={saveDrawings}
             onSelect={setSelectedId}
             onHover={onHover}
           />
         )}
-        <div className="pointer-events-none absolute left-3 top-[34%] z-10">
+        <div className="pointer-events-none absolute left-3 top-3 z-10">
           <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-line bg-bg/95 px-1 py-1 shadow-[var(--shadow-dock)] backdrop-blur">
             <span className="grid h-8 w-5 place-items-center text-faint" aria-hidden><DrawGlyph kind="grip" /></span>
             <ToolIcon label="Rectangle" on={tool === "rect"} click={() => setTool(tool === "rect" ? "cursor" : "rect")}><DrawGlyph kind="rect" /></ToolIcon>
@@ -430,7 +301,7 @@ function ChartPage() {
                     </button>
                   ))}
                 </div>
-                <p className="mt-2 text-xs text-muted">1 second is a Binance crypto stream. Other markets use the closest real candles from the public print. 3m, 2h and 4h are built from those prints, not invented prices.</p>
+                <p className="mt-2 text-xs text-muted">1-second candles and real-time trades are available for crypto. Other markets refresh from delayed public data until a licensed live feed is connected.</p>
                 <label className="mt-4 flex h-12 items-center gap-2 rounded-2xl bg-field px-3">
                   <Search className="h-4 w-4 text-muted" />
                   <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search symbols" className="h-full w-full bg-transparent text-base outline-none" />
@@ -455,7 +326,7 @@ function ChartPage() {
                     </button>
                   ))}
                 </div>
-                <p className="mt-2 text-xs text-muted">1 second is a Binance crypto stream. 3m, 2h and 4h are built from real prints, not invented prices.</p>
+                <p className="mt-2 text-xs text-muted">Crypto streams update every timeframe as trades arrive. Other markets refresh from delayed public data.</p>
               </>
             )}
             {sheet === "draw" && (
@@ -542,7 +413,7 @@ function ChartPage() {
                   <Toggle label="Drawings" on={showDrawings} set={setShowDrawings} />
                 </div>
                 <button type="button" onClick={() => chartRef.current?.reset()} className="mt-3 h-11 w-full rounded-2xl bg-field text-sm font-medium">Reset chart view</button>
-                <p className="mt-3 text-xs leading-5 text-muted">Crypto uses the Binance spot stream. Metals, indices, FX and stocks use Yahoo Finance public prints, which are delayed and are not a broker feed. Preferences stay on this device.</p>
+                <p className="mt-3 text-xs leading-5 text-muted">Crypto uses Binance spot USDT markets. Gold is a gold futures proxy, not XAU/USD spot. Stocks, indices and forex use Yahoo Finance public prints, which may be delayed. Live broker-grade data for these symbols requires a licensed feed. Preferences stay on this device.</p>
               </>
             )}
             <button type="button" onClick={() => setSheet(null)} className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-ink text-sm font-medium text-bg">
@@ -555,18 +426,9 @@ function ChartPage() {
   );
 }
 
-function nextBucketRemain(openSec: number, frameId: string, seconds: number, now: number) {
-  let close = candleCloseMs(openSec, frameId, seconds);
-  if (frameId !== "1M" && frameId !== "1W" && seconds > 0 && close <= now) {
-    const step = seconds * 1000;
-    close += Math.ceil((now - close) / step) * step;
-  }
-  return Math.max(0, close - now);
-}
-
-function labelFor(status: Status) {
+function labelFor(status: ChartStatus) {
   if (status === "live") return "Live";
-  if (status === "updating") return "Updating";
+  if (status === "updating") return "Snapshot";
   if (status === "delayed") return "Delayed";
   if (status === "closed") return "Closed";
   if (status === "reconnecting") return "Reconnecting";
@@ -578,16 +440,6 @@ function quotePx(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
   const digits = Math.abs(value) >= 100 ? 3 : Math.abs(value) >= 1 ? 4 : 5;
   return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
-function GoldMark() {
-  return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center text-accent" aria-hidden>
-      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
-        <path d="M3.2 16.6h17.6l-1.7 3.6H4.9l-1.7-3.6zm1.2-1.8h15.2L18 11.6H6L4.4 14.8zm1.5-4.6h12.2L16.4 6.4H7.6L5.9 10.2z" />
-      </svg>
-    </span>
-  );
 }
 
 function DrawGlyph({ kind }: { kind: "grip" | "rect" | "hline" | "measure" | "channel" | "trend" | "ray" | "indicator" }) {

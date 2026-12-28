@@ -5,7 +5,9 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { claimUsername, getDeskProfile } from "@/lib/account";
 import { PageTitle, fieldClass } from "@/components/bits";
 
-export const Route = createFileRoute("/_app/settings")({ component: SettingsPage });
+export const Route = createFileRoute("/_app/settings")({
+  component: SettingsPage,
+});
 
 function SettingsPage() {
   const user = useCurrentUser();
@@ -19,7 +21,9 @@ function SettingsPage() {
 
   useEffect(() => {
     setName(user?.displayName ?? "");
-    getDeskProfile().then((profile) => setUsername(profile.username ?? "")).catch(() => undefined);
+    getDeskProfile()
+      .then((profile) => setUsername(profile.username ?? ""))
+      .catch(() => undefined);
   }, [user?.displayName]);
 
   async function saveProfile() {
@@ -43,7 +47,11 @@ function SettingsPage() {
       setError("Use at least 8 characters");
       return;
     }
-    const updated = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: false });
+    const updated = await authClient.changePassword({
+      currentPassword: current,
+      newPassword: next,
+      revokeOtherSessions: true,
+    });
     if (updated.error) {
       setError(updated.error.message || "Could not change the password");
       return;
@@ -57,18 +65,59 @@ function SettingsPage() {
     <main className="rise px-5 pt-8">
       <PageTitle>Settings</PageTitle>
       <div className="mt-5 space-y-2">
-        <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
-        <input className={fieldClass} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" autoCapitalize="none" />
+        <input
+          className={fieldClass}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name"
+        />
+        <input
+          className={fieldClass}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="Username"
+          autoCapitalize="none"
+        />
         <p className="text-sm text-muted">{user?.primaryEmail}</p>
-        <button type="button" className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg" onClick={() => void saveProfile().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not save"))}>
+        <button
+          type="button"
+          className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg"
+          onClick={() =>
+            void saveProfile().catch((err: unknown) =>
+              setError(err instanceof Error ? err.message : "Could not save"),
+            )
+          }
+        >
           Save profile
         </button>
       </div>
       <h2 className="mt-8 text-lg font-semibold">Password</h2>
       <div className="mt-3 space-y-2">
-        <input className={fieldClass} type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Current password" autoComplete="current-password" />
-        <input className={fieldClass} type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="New password" autoComplete="new-password" />
-        <button type="button" className="h-12 w-full rounded-2xl bg-field text-sm font-medium" onClick={() => void savePassword()}>
+        <input
+          className={fieldClass}
+          type="password"
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+          placeholder="Current password"
+          autoComplete="current-password"
+        />
+        <input
+          className={fieldClass}
+          type="password"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          placeholder="New password"
+          autoComplete="new-password"
+        />
+        <button
+          type="button"
+          className="h-12 w-full rounded-2xl bg-field text-sm font-medium"
+          onClick={() =>
+            void savePassword().catch(() =>
+              setError("Could not change the password. Please try again."),
+            )
+          }
+        >
           Update password
         </button>
       </div>

@@ -20,7 +20,7 @@ import {
 export type ChartStyle = "candle" | "bar" | "line" | "area";
 export type ChartTool = "cursor" | "move" | DrawKind;
 
-export type PriceChartHandle = { reset: () => void };
+export type PriceChartHandle = { reset: () => void; follow: () => void };
 
 type Props = {
   bars: Bar[];
@@ -51,6 +51,7 @@ type PointFn = {
   xToTime: (x: number) => number | null;
   yToPrice: (y: number) => number | null;
   reset: () => void;
+  follow: () => void;
 };
 
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -86,7 +87,7 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
   barsRef.current = props.bars;
   propsRef.current = props;
 
-  useImperativeHandle(ref, () => ({ reset: () => apiRef.current?.reset() }));
+  useImperativeHandle(ref, () => ({ reset: () => apiRef.current?.reset(), follow: () => apiRef.current?.follow() }));
 
   useEffect(() => {
     const node = host.current;
@@ -98,8 +99,8 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
       const lc = await import("lightweight-charts");
       if (dead || !host.current || !canvasRef.current) return;
       const colors = readColors();
-      const bull = propsRef.current.theme === "dark" ? "#5b8def" : "#2f6fed";
-      const bear = propsRef.current.theme === "dark" ? "#f3efe6" : "#1a1814";
+      const bull = colors.up;
+      const bear = colors.down;
       const precision = (barsRef.current.at(-1)?.close ?? 1) >= 50 ? 3 : 5;
       const chart = lc.createChart(node, {
         autoSize: true,
@@ -119,6 +120,7 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
           timeVisible: propsRef.current.frameSeconds < 86_400,
           secondsVisible: propsRef.current.frameSeconds <= 1,
           rightOffset: 5,
+          shiftVisibleRangeOnNewBar: true,
           barSpacing: propsRef.current.spacing,
         },
         crosshair: {
@@ -132,7 +134,7 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
       });
       const priceFormat = {
         type: "custom" as const,
-        minMove: precision === 3 ? 0.001 : 0.00001,
+        minMove: 10 ** -precision,
         formatter: (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }),
       };
       const style = propsRef.current.style;
@@ -201,7 +203,13 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
       panes.forEach((item, index) => item.setStretchFactor(index === 0 ? 4 : 1));
 
       const byTime = new Map<number, Bar>();
-      let memory = { n: 0, t0: 0, t1: 0, fitted: "" };
+      let previousBars: Bar[] = [];
+      let fitted = "";
+      const follow = () => chart.timeScale().scrollToRealTime();
+      const reset = () => {
+        const n = barsRef.current.length;
+        if (n) chart.timeScale().setVisibleLogicalRange({ from: Math.max(-1, n - Math.max(16, Math.floor(node.clientWidth / propsRef.current.spacing) - 8)), to: n + 4 });
+      };
 
       const points = (values: Array<number | null>) => {
         const data: { time: never; value: number }[] = [];
@@ -251,42 +259,42 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         if (!next.length) {
           (main as unknown as Series).setData([]);
           for (const extra of extras) extra.series.setData([]);
-          memory = { n: 0, t0: 0, t1: 0, fitted: "" };
+          previousBars = [];
+          fitted = "";
           redrawRef.current();
           return;
         }
         const last = next[next.length - 1];
-        const incremental =
-          memory.n > 0 &&
-          memory.t0 === next[0].time &&
-          ((memory.n === next.length && memory.t1 === last.time) || (memory.n + 1 === next.length && next[next.length - 2]?.time === memory.t1));
-        const write = (series: Series, data: object[], update: object | null) => {
-          if (incremental && update) {
-            try {
-              series.update(update);
-              return;
-            } catch {
-              /* fall through */
-            }
-          }
-          series.setData(data);
-        };
-        if (style === "line" || style === "area") {
-          write(main as unknown as Series, next.map((bar) => ({ time: asTime(bar.time), value: bar.close })), mainPoint(last));
-        } else {
-          write(main as unknown as Series, next.map((bar) => mainPoint(bar)), mainPoint(last));
-        }
+        // Updates to the last candle never recreate the series, reset zoom or
+        // redraw the full history. A historical correction does require a
+        // full refresh, so reconnect backfill cannot leave stale candles.
+        const samePrefix = previousBars.length > 0 &&
+          (next.length === previousBars.length || next.length === previousBars.length + 1) &&
+          previousBars.slice(0, -1).every((bar, i) => bar === next[i] ||
+            (bar.time === next[i]?.time && bar.open === next[i]?.open && bar.high === next[i]?.high &&
+             bar.low === next[i]?.low && bar.close === next[i]?.close && bar.volume === next[i]?.volume));
+        const oldLast = previousBars.at(-1);
+        const incremental = samePrefix && oldLast?.time === next[previousBars.length - 1]?.time && fitted === propsRef.current.resetKey;
+        const mainSeries = main as unknown as Series;
+        if (incremental) {
+          try {
+            mainSeries.update(mainPoint(next[previousBars.length - 1]));
+            if (next.length > previousBars.length) mainSeries.update(mainPoint(last));
+          } catch { mainSeries.setData(next.map(mainPoint)); }
+        } else mainSeries.setData(next.map(mainPoint));
         for (const extra of extras) {
           const data = pack(extra.id);
-          const update = data.length ? (data[data.length - 1] as object) : null;
-          write(extra.series, data, incremental ? update : null);
+          // Indicators may revise the candle just closed as a new one arrives.
+          // A full indicator refresh preserves their exact calculated values.
+          if (incremental && next.length === previousBars.length && data.length) {
+            try { extra.series.update(data.at(-1)!); continue; } catch { /* refresh */ }
+          }
+          extra.series.setData(data);
         }
-        memory.n = next.length;
-        memory.t0 = next[0].time;
-        memory.t1 = last.time;
-        if (memory.fitted !== propsRef.current.resetKey) {
-          chart.timeScale().fitContent();
-          memory.fitted = propsRef.current.resetKey;
+        previousBars = next;
+        if (fitted !== propsRef.current.resetKey) {
+          reset();
+          fitted = propsRef.current.resetKey;
         }
         redrawRef.current();
       };
@@ -299,7 +307,8 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
           return typeof time === "number" ? time : null;
         },
         yToPrice: (y) => main.coordinateToPrice(y),
-        reset: () => chart.timeScale().fitContent(),
+        reset,
+        follow,
       };
       paintRef.current = paint;
       const placeTag = () => {
@@ -321,8 +330,10 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         const width = surface.clientWidth;
         const height = surface.clientHeight;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        surface.width = Math.max(1, Math.floor(width * dpr));
-        surface.height = Math.max(1, Math.floor(height * dpr));
+        const pixelWidth = Math.max(1, Math.floor(width * dpr));
+        const pixelHeight = Math.max(1, Math.floor(height * dpr));
+        if (surface.width !== pixelWidth) surface.width = pixelWidth;
+        if (surface.height !== pixelHeight) surface.height = pixelHeight;
         const ctx = surface.getContext("2d");
         if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

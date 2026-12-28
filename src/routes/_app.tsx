@@ -9,7 +9,15 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const { user, isPending } = useCurrentUserState();
-  if (isPending) return <div className="min-h-screen bg-bg" />;
+  if (isPending)
+    return (
+      <div
+        role="status"
+        className="grid min-h-screen place-items-center bg-bg text-sm text-muted"
+      >
+        Loading your workspace…
+      </div>
+    );
   if (!user) return <RedirectToSignIn />;
   return (
     <Shell>

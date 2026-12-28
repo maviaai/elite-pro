@@ -6,7 +6,14 @@ type AuthResult = {
 };
 
 function rememberToken(token: string | null | undefined) {
-  if (!token) return;
+  // On the deployed site use the HttpOnly session cookie; keep bearer tokens
+  // only for the Grok sandbox whose iframe cookies are partitioned.
+  if (
+    !token ||
+    typeof window === "undefined" ||
+    !window.location.hostname.endsWith(".grok-sandbox.com")
+  )
+    return;
   try {
     sessionStorage.setItem(BEARER_KEY, token);
   } catch {
@@ -14,37 +21,52 @@ function rememberToken(token: string | null | undefined) {
   }
 }
 
-function messageOf(error: { message?: string; code?: string } | null | undefined) {
-  if (error?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") return "That email already has an account. Log in instead.";
-  if (error?.code === "INVALID_EMAIL_OR_PASSWORD") return "Email or password does not match.";
+function messageOf(
+  error: { message?: string; code?: string } | null | undefined,
+) {
+  if (error?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL")
+    return "That email already has an account. Log in instead.";
+  if (error?.code === "INVALID_EMAIL_OR_PASSWORD")
+    return "Email or password does not match.";
   return error?.message || "Authentication failed";
 }
 
 /** Email/password against this app's Better Auth. Keeps the preview bearer token. */
-export async function emailSession(path: "sign-in/email" | "sign-up/email", body: Record<string, unknown>) {
+export async function emailSession(
+  path: "sign-in/email" | "sign-up/email",
+  body: Record<string, unknown>,
+) {
   const { authClient } = await import("@/lib/auth/client");
-  const email = String(body.email ?? "").trim().toLowerCase();
+  const email = String(body.email ?? "")
+    .trim()
+    .toLowerCase();
   const password = String(body.password ?? "");
   const capture = (ctx: { response?: Response; data?: { token?: string } }) => {
-    rememberToken(ctx.response?.headers?.get("set-auth-token") || ctx.data?.token);
+    rememberToken(
+      ctx.response?.headers?.get("set-auth-token") || ctx.data?.token,
+    );
   };
-  const result = (path === "sign-up/email"
-    ? await authClient.signUp.email({
-        name: String(body.name ?? "Trader"),
-        email,
-        password,
-        fetchOptions: { onSuccess: capture },
-      })
-    : await authClient.signIn.email({
-        email,
-        password,
-        rememberMe: body.rememberMe !== false,
-        fetchOptions: { onSuccess: capture },
-      })) as AuthResult;
+  const result = (
+    path === "sign-up/email"
+      ? await authClient.signUp.email({
+          name: String(body.name ?? "Trader"),
+          email,
+          password,
+          fetchOptions: { onSuccess: capture },
+        })
+      : await authClient.signIn.email({
+          email,
+          password,
+          rememberMe: body.rememberMe !== false,
+          fetchOptions: { onSuccess: capture },
+        })
+  ) as AuthResult;
   if (result.error) throw new Error(messageOf(result.error));
   rememberToken(result.data?.token);
   const session = await authClient.getSession();
   if (!session.data?.user) {
-    throw new Error("The account was saved, but this browser did not keep the session. Log in with the same email.");
+    throw new Error(
+      "The account was saved, but this browser did not keep the session. Log in with the same email.",
+    );
   }
 }

@@ -7,6 +7,7 @@
 /* Utilities read these variables, so one switch restyles every screen. */
 @theme inline {
   --color-bg: var(--ep-bg);
+  --color-surface: var(--ep-surface);
   --color-fg: var(--ep-fg);
   --color-muted: var(--ep-muted);
   --color-faint: var(--ep-faint);
@@ -23,15 +24,17 @@
   --shadow-dock: 0 10px 30px var(--ep-shadow);
 }
 
-:root, html[data-theme="light"] {
-  --ep-bg: #f6f4ef;
-  --ep-fg: #1a1814;
-  --ep-muted: #6f6a62;
+:root,
+html[data-theme="light"] {
+  --ep-bg: #f6f5f1;
+  --ep-surface: #ffffff;
+  --ep-fg: #1c2529;
+  --ep-muted: #58646c;
   --ep-faint: #a39c92;
-  --ep-field: #efece6;
-  --ep-line: #e4dfd6;
-  --ep-ink: #1a1814;
-  --ep-accent: #8a6a2f;
+  --ep-field: #efeee9;
+  --ep-line: #e3e2da;
+  --ep-ink: #1c2529;
+  --ep-accent: #806020;
   --ep-accent-soft: #f3ead7;
   --ep-up: #0f7a45;
   --ep-down: #c24141;
@@ -42,48 +45,144 @@
 }
 
 html[data-theme="dark"] {
-  --ep-bg: #0c0d10;
-  --ep-fg: #f3efe6;
-  --ep-muted: #a39b8e;
-  --ep-faint: #6f685e;
-  --ep-field: #17181d;
-  --ep-line: #2a2c33;
-  --ep-ink: #f3efe6;
-  --ep-accent: #d4b483;
-  --ep-accent-soft: #2a241c;
+  --ep-bg: #0e141b;
+  --ep-surface: #151e27;
+  --ep-fg: #edf1f3;
+  --ep-muted: #a4b2bd;
+  --ep-faint: #82909c;
+  --ep-field: #1b2733;
+  --ep-line: #2c3947;
+  --ep-ink: #edf1f3;
+  --ep-accent: #e3bf76;
+  --ep-accent-soft: #302a21;
   --ep-up: #3dd68c;
   --ep-down: #f07167;
-  --ep-gold: #d4b483;
+  --ep-gold: #e3bf76;
   --ep-teal: #5eead4;
   --ep-shadow: rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
 
 @layer base {
-  html, body { background: var(--ep-bg); color: var(--ep-fg); }
-  body { font-family: var(--font-sans); text-rendering: optimizeLegibility; }
-  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
-  button, a { touch-action: manipulation; }
-  input, select, textarea { font: inherit; }
+  html,
+  body {
+    background: var(--ep-bg);
+    color: var(--ep-fg);
+  }
+  body {
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button,
+  a {
+    touch-action: manipulation;
+  }
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ep-accent);
+    outline-offset: 3px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  ::selection {
+    background: var(--ep-accent);
+    color: var(--ep-bg);
+  }
 }
 
 @keyframes ep-in {
-  from { opacity: 0; transform: scale(0.86); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 @keyframes ep-glow {
-  0%, 100% { opacity: 0.25; transform: scale(0.92); }
-  50% { opacity: 0.7; transform: scale(1.08); }
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.08);
+  }
 }
 @keyframes ep-rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.ep-mark { animation: ep-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.ep-glow { animation: ep-glow 1.4s ease-in-out infinite; }
-.rise { animation: ep-rise 220ms ease both; }
+.ep-mark {
+  animation: ep-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ep-glow {
+  animation: ep-glow 1.4s ease-in-out infinite;
+}
+.rise {
+  animation: ep-rise 220ms ease both;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .ep-mark, .ep-glow, .rise { animation: none; }
+  .ep-mark,
+  .ep-glow,
+  .rise {
+    animation: none;
+  }
+}
+
+.auth-page {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: clamp(2rem, 8vh, 5rem) 1.25rem 2rem;
+  background:
+    radial-gradient(ellipse at top, var(--ep-accent-soft), transparent 65%),
+    var(--ep-bg);
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.auth-brand span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--ep-accent);
+  color: var(--ep-bg);
+  border-radius: 12px;
+  font-weight: 800;
+}
+.auth-card {
+  margin-top: 1.75rem;
+  width: min(100%, 420px);
+  border: 1px solid var(--ep-line);
+  border-radius: 20px;
+  padding: clamp(1rem, 5vw, 1.75rem);
+  background: var(--ep-surface);
+  box-shadow: 0 20px 50px var(--ep-shadow);
 }

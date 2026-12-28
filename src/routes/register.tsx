@@ -42,40 +42,96 @@ function RegisterPage() {
         email: email.trim().toLowerCase(),
         password,
       });
-      const handle = email.split("@")[0] ?? "";
-      try {
-        await claimUsername({ data: handle });
-      } catch {
-        await claimUsername({ data: "" }).catch(() => undefined);
-      }
+      // Do not expose a user's email prefix as a public-looking handle.
+      await claimUsername({ data: "" }).catch(() => undefined);
       window.location.assign("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the account");
+      setError(
+        err instanceof Error ? err.message : "Could not create the account",
+      );
       setPending(false);
     }
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center bg-bg px-6 pt-16 pb-10">
-      <p className="text-5xl font-bold tracking-tight">EP.</p>
-      <h1 className="mt-3 text-2xl font-semibold">Create account</h1>
-      <form onSubmit={onSubmit} className="mt-10 w-full max-w-sm space-y-3">
-        <input className={fieldClass} placeholder="Full name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} />
-        <input className={fieldClass} type="email" placeholder="Email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} />
+    <main className="auth-page">
+      <div className="auth-brand">
+        <span>EP.</span> ELITE PRO
+      </div>
+      <h1 className="mt-7 text-3xl font-semibold tracking-tight">
+        Create your account
+      </h1>
+      <p className="mt-2 text-sm text-muted">
+        Build your watchlist and track markets.
+      </p>
+      <form onSubmit={onSubmit} className="auth-card space-y-3">
+        <input
+          className={fieldClass}
+          aria-label="Full name"
+          placeholder="Full name"
+          autoComplete="name"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          className={fieldClass}
+          type="email"
+          aria-label="Email"
+          placeholder="Email"
+          autoComplete="email"
+          autoCapitalize="none"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
         <div className="relative">
-          <input className={`${fieldClass} pr-16`} type={show ? "text" : "password"} placeholder="Password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button type="button" className="absolute top-1/2 right-4 -translate-y-1/2 text-xs text-muted" onClick={() => setShow((v) => !v)}>
+          <input
+            className={`${fieldClass} pr-16`}
+            type={show ? "text" : "password"}
+            aria-label="Password"
+            placeholder="Password"
+            autoComplete="new-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button
+            type="button"
+            className="absolute top-1/2 right-4 -translate-y-1/2 text-xs text-muted"
+            onClick={() => setShow((v) => !v)}
+          >
             {show ? "Hide" : "Show"}
           </button>
         </div>
-        <input className={fieldClass} type={show ? "text" : "password"} placeholder="Confirm password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        {error && <p className="text-sm text-down" role="alert">{error}</p>}
-        <button type="submit" disabled={pending} className="h-12 w-full rounded-2xl bg-accent text-sm font-medium text-bg disabled:opacity-60">
+        <input
+          className={fieldClass}
+          type={show ? "text" : "password"}
+          aria-label="Confirm password"
+          placeholder="Confirm password"
+          autoComplete="new-password"
+          required
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+        />
+        {error && (
+          <p className="text-sm text-down" role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={pending}
+          className="h-12 w-full rounded-2xl bg-accent text-sm font-medium text-bg disabled:opacity-60"
+        >
           {pending ? "Creating…" : "Create account"}
         </button>
       </form>
       <p className="mt-6 text-sm text-muted">
-        Already have an account? <Link to="/login" className="font-medium text-accent">Log in</Link>
+        Already have an account?{" "}
+        <Link to="/login" className="font-medium text-accent">
+          Log in
+        </Link>
       </p>
     </main>
   );

@@ -5,11 +5,16 @@ const MAX_REQUESTS = 5;
 const MAX_ATTEMPTS = 5;
 
 export interface ResetSql {
-  <T = Record<string, unknown>>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
+  <T = Record<string, unknown>>(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<T[]>;
 }
 
 export function hashResetCode(email: string, code: string) {
-  return createHash("sha256").update(`${email.trim().toLowerCase()}:${code}`).digest("hex");
+  return createHash("sha256")
+    .update(`${email.trim().toLowerCase()}:${code}`)
+    .digest("hex");
 }
 
 function codesMatch(left: string, right: string) {
@@ -28,19 +33,27 @@ export function mailConfigured() {
 
 /** Production (including Vercel) must never reveal a reset code. */
 export function allowDevCode() {
-  return process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production";
+  return (
+    !process.env.VERCEL &&
+    process.env.NODE_ENV !== "production" &&
+    !process.env.DATABASE_URL?.trim() &&
+    !process.env.POSTGRES_URL?.trim()
+  );
 }
 
 async function deliverCode(to: string, code: string) {
   const key = process.env.RESEND_API_KEY?.trim();
   if (!key) return false;
-  const from = process.env.EMAIL_FROM?.trim() || "Trading Pro Elite <onboarding@resend.dev>";
+  const from =
+    process.env.EMAIL_FROM?.trim() ||
+    "Trading Pro Elite <onboarding@resend.dev>";
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
       from,
       to: [to],
@@ -49,7 +62,9 @@ async function deliverCode(to: string, code: string) {
     }),
   });
   if (!res.ok) {
-    throw new Error("The email provider rejected the reset message. Check RESEND_API_KEY and EMAIL_FROM.");
+    throw new Error(
+      "Password reset email is temporarily unavailable. Please try again later.",
+    );
   }
   return true;
 }
@@ -59,8 +74,14 @@ export async function issueReset(sql: ResetSql, emailRaw: string) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Enter the email on the account");
   }
-  const users = await sql<{ id: string }>`select id from "user" where lower(email) = ${email} limit 1`;
-  if (!users[0]) throw new Error("No account uses that email");
+  if (!mailConfigured() && !allowDevCode())
+    throw new Error("Password reset email is not configured. Contact support.");
+  // Do not reveal whether a person has an account or uses social login.
+  const users = await sql<{ id: string }>`
+    select u.id from "user" u join "account" a on a."userId" = u.id
+    where lower(u.email) = ${email} and a."providerId" = 'credential' limit 1
+  `;
+  if (!users[0]) return { delivered: true as const, devCode: null };
   const recent = await sql<{ n: number }>`
     select count(*)::int as n from password_resets
     where email = ${email} and created_at > now() - interval '1 hour'
@@ -70,23 +91,38 @@ export async function issueReset(sql: ResetSql, emailRaw: string) {
   }
   const code = freshCode();
   const codeHash = hashResetCode(email, code);
-  await sql`delete from password_resets where email = ${email} and expires_at > now()`;
+  // Retain previous requests for rate counting; expire rather than delete them.
+  await sql`update password_resets set expires_at = now() where email = ${email} and expires_at > now()`;
+  await sql`delete from password_resets where created_at < now() - interval '1 day'`;
   await sql`
     insert into password_resets (email, code_hash, expires_at)
     values (${email}, ${codeHash}, now() + interval '15 minutes')
   `;
-  const sent = await deliverCode(email, code);
+  let sent: boolean;
+  try {
+    sent = await deliverCode(email, code);
+  } catch (err) {
+    await sql`update password_resets set expires_at = now() where email = ${email} and code_hash = ${codeHash}`;
+    throw err;
+  }
   if (!sent) {
     if (!allowDevCode()) {
       await sql`delete from password_resets where email = ${email} and code_hash = ${codeHash}`;
-      throw new Error("Password reset email is not configured. An administrator must set RESEND_API_KEY and EMAIL_FROM.");
+      throw new Error(
+        "Password reset email is not configured. An administrator must set RESEND_API_KEY and EMAIL_FROM.",
+      );
     }
     return { delivered: false as const, devCode: code };
   }
   return { delivered: true as const, devCode: null };
 }
 
-export async function completeReset(sql: ResetSql, emailRaw: string, codeRaw: string, password: string) {
+export async function completeReset(
+  sql: ResetSql,
+  emailRaw: string,
+  codeRaw: string,
+  password: string,
+) {
   const email = emailRaw.trim().toLowerCase();
   const code = codeRaw.trim();
   if (!/^\d{8}$/.test(code)) throw new Error("Enter the 8-digit code");
@@ -100,24 +136,34 @@ export async function completeReset(sql: ResetSql, emailRaw: string, codeRaw: st
   const row = rows[0];
   if (!row) throw new Error("That code has expired. Request a new one.");
   if (row.attempts >= MAX_ATTEMPTS) {
-    await sql`delete from password_resets where id = ${row.id}`;
+    await sql`update password_resets set expires_at = now() where id = ${row.id}`;
     throw new Error("Too many attempts. Request a new code.");
   }
   if (!codesMatch(row.code_hash, hashResetCode(email, code))) {
-    await sql`update password_resets set attempts = attempts + 1 where id = ${row.id}`;
+    await sql`update password_resets set attempts = attempts + 1 where id = ${row.id} and attempts < ${MAX_ATTEMPTS} and expires_at > now()`;
     throw new Error("That code does not match");
   }
-  const users = await sql<{ id: string }>`select id from "user" where lower(email) = ${email} limit 1`;
-  if (!users[0]) throw new Error("No account uses that email");
+  if (password.length > 128) throw new Error("Use no more than 128 characters");
   const hashed = await hashPassword(password);
-  const updated = await sql`
-    update "account"
-    set password = ${hashed}, "updatedAt" = now()
-    where "userId" = ${users[0].id} and "providerId" = 'credential'
-    returning id
+  // Claim the code and update the credential in one statement. Concurrent
+  // requests cannot both consume a valid code, and a failed update rolls back.
+  const updated = await sql<{ id: string }>`
+    with consumed as (
+      update password_resets set expires_at = now()
+      where id = ${row.id} and code_hash = ${row.code_hash}
+        and expires_at > now() and attempts < ${MAX_ATTEMPTS}
+      returning email
+    ), changed as (
+      update "account" a set password = ${hashed}, "updatedAt" = now()
+      from "user" u, consumed c
+      where lower(u.email) = c.email and a."userId" = u.id and a."providerId" = 'credential'
+      returning a."userId"
+    ), revoked as (
+      delete from "session" s using changed c where s."userId" = c."userId"
+    )
+    select "userId" as id from changed
   `;
-  if (!updated.length) throw new Error("This account uses Google sign-in and has no password to reset");
-  await sql`delete from "session" where "userId" = ${users[0].id}`;
-  await sql`delete from password_resets where email = ${email}`;
+  if (!updated.length)
+    throw new Error("That code has expired. Request a new one.");
   return { ok: true as const };
 }
