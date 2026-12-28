@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+
+@theme {
+  --color-bg: #ffffff;
+  --color-fg: #111111;
+  --color-muted: #8b909a;
+  --color-faint: #b0b4bc;
+  --color-field: #f2f3f5;
+  --color-line: #ececef;
+  --color-ink: #111111;
+  --color-accent: #6d4aff;
+  --color-accent-soft: #eee9ff;
+  --color-up: #16a34a;
+  --color-down: #ef4444;
+  --color-gold: #e4b423;
+  --color-teal: #14b8c6;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --shadow-dock: 0 10px 30px rgb(17 17 17 / 0.12);
+}
+
+@layer base {
+  html, body { background: var(--color-bg); color: var(--color-fg); }
+  body { font-family: var(--font-sans); text-rendering: optimizeLegibility; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  button, a { touch-action: manipulation; }
+  input, select, textarea { font: inherit; }
+}
+
+@keyframes ep-in {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes ep-glow {
+  0%, 100% { opacity: 0.25; transform: scale(0.92); }
+  50% { opacity: 0.7; transform: scale(1.08); }
+}
+@keyframes ep-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.ep-mark { animation: ep-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.ep-glow { animation: ep-glow 1.4s ease-in-out infinite; }
+.rise { animation: ep-rise 220ms ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-mark, .ep-glow, .rise { animation: none; }
+}

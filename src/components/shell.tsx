@@ -1,0 +1,138 @@
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
+import {
+  Bell,
+  BookOpen,
+  Calculator,
+  CandlestickChart,
+  Compass,
+  HelpCircle,
+  Home,
+  Inbox,
+  Menu,
+  Newspaper,
+  Settings,
+  Star,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
+import { signOut } from "@/lib/auth/client";
+
+const DOCK = [
+  { to: "/", label: "Home", icon: Home },
+  { to: "/explore", label: "Markets", icon: Compass },
+  { to: "/chart", label: "Charts", icon: CandlestickChart, center: true },
+  { to: "/news", label: "News", icon: Newspaper },
+  { to: "/profile", label: "Profile", icon: UserRound },
+] as const;
+
+export function Shell({ children }: { children: ReactNode }) {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const [menu, setMenu] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-bg text-fg">
+      <div className="mx-auto min-h-screen w-full max-w-lg pb-28 lg:max-w-5xl lg:px-6">{children}</div>
+      <nav className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4" aria-label="Primary">
+        <div className="flex items-center gap-1 rounded-full border border-line bg-bg px-2 py-1.5 shadow-[var(--shadow-dock)]">
+          <button
+            type="button"
+            aria-label="Menu"
+            aria-expanded={menu}
+            onClick={() => setMenu(true)}
+            className="grid h-11 w-11 place-items-center rounded-full bg-accent-soft text-accent"
+          >
+            <Menu className="h-5 w-5" strokeWidth={2} />
+          </button>
+          {DOCK.map((item) => {
+            const on = item.to === "/" ? path === "/" : path === item.to || path.startsWith(`${item.to}/`);
+            const Icon = item.icon;
+            if ("center" in item && item.center) {
+              return (
+                <Link key={item.to} to="/chart" search={{ symbol: "XAUUSD" }} aria-label={item.label} aria-current={on ? "page" : undefined} className="grid h-12 w-12 place-items-center rounded-full bg-accent text-bg">
+                  <Icon className="h-5 w-5" strokeWidth={2.2} />
+                </Link>
+              );
+            }
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-label={item.label}
+                aria-current={on ? "page" : undefined}
+                className={`grid h-11 w-11 place-items-center rounded-full ${on ? "bg-accent-soft text-accent" : "text-fg"}`}
+              >
+                <Icon className="h-5 w-5" strokeWidth={1.8} />
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+      {menu && (
+        <div className="fixed inset-0 z-40 bg-bg">
+          <div className="mx-auto flex h-full w-full max-w-lg flex-col px-5 py-6 lg:max-w-5xl">
+            <div className="flex items-center justify-between">
+              <p className="text-2xl font-semibold">Menu</p>
+              <button type="button" aria-label="Close menu" onClick={() => setMenu(false)} className="grid h-11 w-11 place-items-center rounded-full bg-field">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-6 space-y-6 overflow-y-auto">
+              <MenuGroup title="Desk" onPick={() => setMenu(false)} items={[
+                { to: "/", label: "Home", icon: Home },
+                { to: "/explore", label: "Markets", icon: Compass },
+                { to: "/chart", label: "Charts", icon: CandlestickChart, search: { symbol: "XAUUSD" } },
+                { to: "/news", label: "News", icon: Newspaper },
+                { to: "/community", label: "Community", icon: Users },
+              ]} />
+              <MenuGroup title="Account" onPick={() => setMenu(false)} items={[
+                { to: "/profile", label: "Profile", icon: UserRound },
+                { to: "/alerts", label: "Price alerts", icon: Bell },
+                { to: "/journal", label: "Trade journal", icon: BookOpen },
+                { to: "/risk", label: "Risk calculator", icon: Calculator },
+                { to: "/inbox", label: "Inbox", icon: Inbox },
+                { to: "/settings", label: "Settings", icon: Settings },
+                { to: "/help", label: "Help center", icon: HelpCircle },
+              ]} />
+              <button
+                type="button"
+                className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg"
+                onClick={() => { void signOut("/login"); }}
+              >
+                Log out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuGroup({
+  title,
+  items,
+  onPick,
+}: {
+  title: string;
+  onPick: () => void;
+  items: { to: "/" | "/explore" | "/chart" | "/news" | "/community" | "/profile" | "/alerts" | "/journal" | "/risk" | "/inbox" | "/settings" | "/help"; label: string; icon: typeof Star; search?: { symbol: string } }[];
+}) {
+  return (
+    <section>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{title}</p>
+      <div className="mt-2 overflow-hidden rounded-2xl border border-line">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.to} to={item.to} search={item.search} onClick={onPick} className="flex h-12 items-center gap-3 border-b border-line px-3 text-sm last:border-b-0">
+              <Icon className="h-4 w-4 text-muted" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
