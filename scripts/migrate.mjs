@@ -42,9 +42,15 @@ async function main() {
     return;
   }
 
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
+  const pool = new pg.Pool({
+    connectionString: databaseUrl,
+    max: 1,
+    options: "-c search_path=elite_app,public",
+  });
   const client = await pool.connect();
   try {
+    await client.query("CREATE SCHEMA IF NOT EXISTS elite_app AUTHORIZATION postgres");
+    await client.query("SET search_path TO elite_app, public");
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
