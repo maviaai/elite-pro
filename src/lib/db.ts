@@ -19,7 +19,7 @@ const databaseUrl =
 export const dbSource: DbSource = databaseUrl ? "postgres" : "pglite";
 
 /**
- * Minimal shared SQL surface, satisfied by both Neon and PGLite. Both the
+ * Minimal shared SQL surface, satisfied by PostgreSQL and PGLite. Both the
  * tagged-template and `.query()` forms resolve to an array of row objects:
  *
  *   const sql = await getSql();
@@ -87,16 +87,18 @@ function toSql(run: Run): Sql {
 
 function createPostgresSql(): Promise<Sql> {
   globalRef.__pgSqlPromise__ ??= (async () => {
-    // Regular Postgres driver: node-postgres (`pg`) — works directly with Neon's
-    // pooled endpoint. One pool per process; warm serverless instances reuse it.
+    // PostgreSQL driver: use Supabase's session pooler so the configured
+    // schema search_path remains available to Better Auth and app queries.
+    // Keep one connection per warm Vercel instance.
     const { Pool, types } = await import("pg");
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
     const pool = new Pool({
       connectionString: databaseUrl,
-      // Vercel functions should keep a small per-instance pool. Supabase
-      // transaction-pooler URLs are recommended for serverless deployments.
+      // Supabase session-pooler URL (port 5432) is used because this app's
+      // Better Auth adapter relies on a stable schema search_path. Keep one
+      // connection per warm Vercel instance.
       max: 1,
       options: "-c search_path=elite_app,public",
     });
@@ -215,7 +217,7 @@ export function getSql(): Promise<Sql> {
 /**
  * The shared PGLite instance (preview only), with `migrations/*.sql` applied.
  * Lets Better Auth persist to the SAME embedded DB as app data in preview (via a
- * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses Neon).
+ * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses PostgreSQL).
  */
 export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite> {
   if (dbSource !== "pglite") {
