@@ -4,6 +4,13 @@ export function fmtPx(value: number | null) {
   return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+export function fmtChange(value: number | null, price: number | null) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const digits = Math.abs(price ?? value) >= 50 ? 2 : 4;
+  const sign = value > 0 ? "+" : "";
+  return sign + value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
 export function fmtPct(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
   const sign = value > 0 ? "+" : "";

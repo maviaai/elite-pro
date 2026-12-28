@@ -32,14 +32,40 @@ export function findInst(symbol: string) {
   return UNIVERSE.find((item) => item.symbol === symbol.toUpperCase());
 }
 
-export const FRAMES = [
-  { id: "1m", label: "1m", interval: "1m", range: "1d" },
-  { id: "5m", label: "5m", interval: "5m", range: "5d" },
-  { id: "15m", label: "15m", interval: "15m", range: "5d" },
-  { id: "1h", label: "1h", interval: "60m", range: "1mo" },
-  { id: "1D", label: "1D", interval: "1d", range: "6mo" },
-] as const;
+export type Frame = {
+  id: string;
+  label: string;
+  seconds: number;
+  interval: string;
+  range: string;
+  binance: string;
+  cryptoOnly?: boolean;
+};
+
+export const FRAMES: Frame[] = [
+  { id: "1s", label: "1s", seconds: 1, interval: "1m", range: "1d", binance: "1s", cryptoOnly: true },
+  { id: "1m", label: "1m", seconds: 60, interval: "1m", range: "1d", binance: "1m" },
+  { id: "3m", label: "3m", seconds: 180, interval: "1m", range: "5d", binance: "3m" },
+  { id: "5m", label: "5m", seconds: 300, interval: "5m", range: "5d", binance: "5m" },
+  { id: "15m", label: "15m", seconds: 900, interval: "15m", range: "5d", binance: "15m" },
+  { id: "30m", label: "30m", seconds: 1800, interval: "30m", range: "1mo", binance: "30m" },
+  { id: "1h", label: "1h", seconds: 3600, interval: "60m", range: "1mo", binance: "1h" },
+  { id: "2h", label: "2h", seconds: 7200, interval: "60m", range: "3mo", binance: "2h" },
+  { id: "4h", label: "4h", seconds: 14400, interval: "60m", range: "6mo", binance: "4h" },
+  { id: "1D", label: "1D", seconds: 86400, interval: "1d", range: "2y", binance: "1d" },
+  { id: "1W", label: "1W", seconds: 604800, interval: "1wk", range: "5y", binance: "1w" },
+  { id: "1M", label: "1M", seconds: 2_592_000, interval: "1mo", range: "10y", binance: "1M" },
+];
 
 export function findFrame(id: string) {
-  return FRAMES.find((frame) => frame.id === id) ?? FRAMES[1];
+  return FRAMES.find((frame) => frame.id === id) ?? FRAMES[3];
 }
+
+export function framesFor(group: Inst["group"]) {
+  return FRAMES.filter((frame) => !frame.cryptoOnly || group === "Crypto");
+}
+
+export const BINANCE_SYMBOL: Record<string, string> = {
+  BTCUSD: "BTCUSDT",
+  ETHUSD: "ETHUSDT",
+};

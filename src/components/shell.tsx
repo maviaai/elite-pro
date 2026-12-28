@@ -33,9 +33,39 @@ export function Shell({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const { choice, setChoice } = useTheme();
 
+  const chart = path === "/chart";
+
   return (
-    <div className="min-h-screen bg-bg text-fg">
-      <div className="mx-auto min-h-screen w-full max-w-lg pb-28 lg:max-w-5xl lg:px-6">{children}</div>
+    <div className={chart ? "flex h-dvh flex-col overflow-hidden bg-bg text-fg" : "min-h-screen bg-bg text-fg"}>
+      <div className={chart ? "relative min-h-0 flex-1" : "mx-auto min-h-screen w-full max-w-lg pb-28 lg:max-w-5xl lg:px-6"}>
+        {children}
+      </div>
+      {chart ? (
+        <nav className="border-t border-line bg-bg px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1" aria-label="Primary">
+          <div className="mx-auto grid max-w-lg grid-cols-5">
+            {DOCK.map((item) => {
+              const on = item.to === "/chart";
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  search={"center" in item && item.center ? { symbol: "XAUUSD" } : undefined}
+                  aria-label={item.label}
+                  aria-current={on ? "page" : undefined}
+                  className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium"
+                >
+                  <span className={`grid h-9 w-9 place-items-center rounded-full ${on ? "bg-accent-soft text-accent" : "text-fg"}`}>
+                    <Icon className="h-5 w-5" strokeWidth={on ? 2.2 : 1.8} />
+                  </span>
+                  <span className={on ? "text-accent" : "text-fg"}>{item.label}</span>
+                  <span className={`h-0.5 w-7 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      ) : (
       <nav className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4" aria-label="Primary">
         <div className="flex items-center gap-1 rounded-full border border-line bg-bg px-2 py-1.5 shadow-[var(--shadow-dock)]">
           <button
@@ -71,6 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
           })}
         </div>
       </nav>
+      )}
       {menu && (
         <div className="fixed inset-0 z-40 bg-bg">
           <div className="mx-auto flex h-full w-full max-w-lg flex-col px-5 py-6 lg:max-w-5xl">

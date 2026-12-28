@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { findFrame, findInst, UNIVERSE } from "@/lib/universe";
+import { aggregateBars } from "@/lib/chart-math";
+import { BINANCE_SYMBOL, findFrame, findInst, UNIVERSE } from "@/lib/universe";
 
 export type Quote = {
   symbol: string;
@@ -12,7 +13,19 @@ export type Quote = {
   changePct: number | null;
 };
 
-export type Bar = { time: number; open: number; high: number; low: number; close: number };
+export type Bar = { time: number; open: number; high: number; low: number; close: number; volume: number };
+
+export type CandlePack = {
+  bars: Bar[];
+  price: number | null;
+  change: number | null;
+  changePct: number | null;
+  source: "binance" | "yahoo" | "none";
+  delayed: boolean;
+  marketState: string;
+  note: string;
+  asOf: number;
+};
 
 export type Headline = { title: string; url: string; time: string; source: string };
 
@@ -22,9 +35,10 @@ type Yahoo = {
   chart?: {
     result?: Array<{
       timestamp?: number[];
-      indicators?: { quote?: Array<{ open?: Array<number | null>; high?: Array<number | null>; low?: Array<number | null>; close?: Array<number | null> }> };
-      meta?: { regularMarketPrice?: number; chartPreviousClose?: number; previousClose?: number };
+      indicators?: { quote?: Array<{ open?: Array<number | null>; high?: Array<number | null>; low?: Array<number | null>; close?: Array<number | null>; volume?: Array<number | null> }> };
+      meta?: { regularMarketPrice?: number; chartPreviousClose?: number; previousClose?: number; marketState?: string };
     }>;
+    error?: { description?: string };
   };
 };
 
@@ -33,24 +47,26 @@ const cache = new Map<string, { at: number; body: Yahoo }>();
 async function yahoo(symbol: string, interval: string, range: string): Promise<Yahoo> {
   const key = `${symbol}|${interval}|${range}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 20_000) return hit.body;
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`;
+  if (hit && Date.now() - hit.at < 8_000) return hit.body;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}&includePrePost=false`;
   const res = await fetch(url, {
     headers: { accept: "application/json", "user-agent": "Mozilla/5.0" },
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error("Quote feed unavailable");
   const body = (await res.json()) as Yahoo;
+  if (body.chart?.error) throw new Error(body.chart.error.description || "Quote feed unavailable");
   cache.set(key, { at: Date.now(), body });
   return body;
 }
 
-function readQuote(body: Yahoo): { price: number | null; changePct: number | null } {
+function readQuote(body: Yahoo): { price: number | null; change: number | null; changePct: number | null; marketState: string } {
   const meta = body.chart?.result?.[0]?.meta;
   const price = typeof meta?.regularMarketPrice === "number" ? meta.regularMarketPrice : null;
   const prev = meta?.chartPreviousClose ?? meta?.previousClose;
-  const changePct = price != null && typeof prev === "number" && prev !== 0 ? ((price - prev) / prev) * 100 : null;
-  return { price, changePct };
+  const change = price != null && typeof prev === "number" ? price - prev : null;
+  const changePct = change != null && typeof prev === "number" && prev !== 0 ? (change / prev) * 100 : null;
+  return { price, change, changePct, marketState: meta?.marketState ?? "" };
 }
 
 function readBars(body: Yahoo): Bar[] {
@@ -65,9 +81,17 @@ function readBars(body: Yahoo): Bar[] {
     const low = quote.low?.[i];
     const close = quote.close?.[i];
     if (open == null || high == null || low == null || close == null) continue;
-    bars.push({ time: times[i], open, high, low, close });
+    const volume = quote.volume?.[i];
+    bars.push({ time: times[i], open, high, low, close, volume: typeof volume === "number" ? volume : 0 });
   }
   return bars;
+}
+
+function feedNote(symbol: string, source: CandlePack["source"]) {
+  if (source === "binance") return "Binance spot";
+  if (symbol === "XAUUSD") return "COMEX gold futures · Yahoo public print";
+  if (symbol === "EURUSD" || symbol === "USDJPY") return "Yahoo FX public print";
+  return "Yahoo Finance public print";
 }
 
 async function oneQuote(inst: (typeof UNIVERSE)[number]): Promise<Quote> {
@@ -89,20 +113,99 @@ export const getQuotes = createServerFn({ method: "GET" }).handler(async () => {
   return rows;
 });
 
+async function binancePack(pair: string, interval: string): Promise<Pick<CandlePack, "bars" | "price" | "change" | "changePct">> {
+  const [klineRes, tickerRes] = await Promise.all([
+    fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=500`, { signal: AbortSignal.timeout(8000) }),
+    fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${pair}`, { signal: AbortSignal.timeout(8000) }),
+  ]);
+  if (!klineRes.ok) throw new Error("Binance candles unavailable");
+  const rows = (await klineRes.json()) as unknown[];
+  const bars: Bar[] = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 6) continue;
+    const time = Number(row[0]) / 1000;
+    const open = Number(row[1]);
+    const high = Number(row[2]);
+    const low = Number(row[3]);
+    const close = Number(row[4]);
+    const volume = Number(row[5]);
+    if (![time, open, high, low, close].every(Number.isFinite)) continue;
+    bars.push({ time, open, high, low, close, volume: Number.isFinite(volume) ? volume : 0 });
+  }
+  if (!bars.length) throw new Error("Binance returned no candles");
+  let price: number | null = bars[bars.length - 1].close;
+  let change: number | null = null;
+  let changePct: number | null = null;
+  if (tickerRes.ok) {
+    const ticker = (await tickerRes.json()) as { lastPrice?: string; priceChange?: string; priceChangePercent?: string };
+    const last = Number(ticker.lastPrice);
+    const delta = Number(ticker.priceChange);
+    const pct = Number(ticker.priceChangePercent);
+    if (Number.isFinite(last)) price = last;
+    if (Number.isFinite(delta)) change = delta;
+    if (Number.isFinite(pct)) changePct = pct;
+  }
+  return { bars, price, change, changePct };
+}
+
+const INTRADAY = new Set(["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h"]);
+
 export const getCandles = createServerFn({ method: "POST" })
   .validator((input: { symbol: string; frame: string }) => ({
     symbol: String(input?.symbol ?? "XAUUSD").toUpperCase(),
     frame: String(input?.frame ?? "5m"),
   }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<CandlePack> => {
     const inst = findInst(data.symbol);
-    if (!inst) return { bars: [] as Bar[], note: "Unknown symbol" };
+    const empty = (note: string): CandlePack => ({
+      bars: [],
+      price: null,
+      change: null,
+      changePct: null,
+      source: "none",
+      delayed: true,
+      marketState: "",
+      note,
+      asOf: Date.now(),
+    });
+    if (!inst) return empty("Unknown symbol");
     const frame = findFrame(data.frame);
+    if (frame.cryptoOnly && inst.group !== "Crypto") return empty("1 second candles are only available on crypto streams");
+    const pair = BINANCE_SYMBOL[inst.symbol];
+    if (pair) {
+      try {
+        const pack = await binancePack(pair, frame.binance);
+        return {
+          ...pack,
+          source: "binance",
+          delayed: false,
+          marketState: "REGULAR",
+          note: feedNote(inst.symbol, "binance"),
+          asOf: Date.now(),
+        };
+      } catch {
+        if (frame.cryptoOnly) return empty("1 second candles need the Binance stream. It is not reachable from this network, so no substitute candles are shown.");
+      }
+    }
     try {
       const body = await yahoo(inst.yahoo, frame.interval, frame.range);
-      return { bars: readBars(body), note: "" };
+      const quote = readQuote(body);
+      const raw = readBars(body);
+      const bars = INTRADAY.has(frame.id) ? aggregateBars(raw, frame.seconds) : raw;
+      const last = bars[bars.length - 1];
+      return {
+        bars,
+        price: quote.price ?? last?.close ?? null,
+        change: quote.change,
+        changePct: quote.changePct,
+        source: "yahoo",
+        delayed: true,
+        marketState: quote.marketState,
+        note: feedNote(inst.symbol, "yahoo"),
+        asOf: Date.now(),
+      };
     } catch {
-      return { bars: [] as Bar[], note: "Chart feed unavailable" };
+      return empty("Chart feed unavailable");
     }
   });
 
