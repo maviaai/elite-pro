@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, GripVertical, Minus, Pencil, Ruler, Search, Square, Trash2, TrendingUp, X } from "lucide-react";
+import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X } from "lucide-react";
 import { getCandles, type Bar, type CandlePack } from "@/lib/market";
 import { binanceCandles } from "@/lib/binance-public";
 import { BINANCE_SYMBOL, findFrame, findInst, framesFor, UNIVERSE, type Frame } from "@/lib/universe";
@@ -329,7 +329,7 @@ function ChartPage() {
         </Link>
       </header>
       <div className="flex items-center gap-3 px-4 pb-1 pt-2">
-        <p className="min-w-0 text-lg font-medium tabular-nums tracking-tight">
+        <p className="min-w-0 truncate text-[17px] font-medium tabular-nums tracking-tight">
           {quotePx(price)}{" "}
           <span className={change == null ? "text-muted" : up ? "text-up" : "text-down"}>
             {fmtChange(change, price)} ({fmtPct(changePct)})
@@ -348,7 +348,6 @@ function ChartPage() {
             ))}
           </div>
         )}
-        <p className="pointer-events-none absolute right-4 top-1 text-[11px] text-muted">{labelFor(status)}</p>
       </div>
       {hover && (
         <p className="px-4 pb-1 text-xs tabular-nums text-muted">
@@ -384,19 +383,22 @@ function ChartPage() {
           />
         )}
         <div className="pointer-events-none absolute left-3 top-[34%] z-10">
-          <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-line bg-bg px-1.5 py-1 shadow-[var(--shadow-dock)]">
-            <GripVertical className="h-4 w-4 text-faint" />
-            <ToolIcon label="Select" on={tool === "cursor"} click={() => setTool("cursor")}><Square className="h-4 w-4" /></ToolIcon>
-            <ToolIcon label="Horizontal line" on={tool === "hline"} click={() => setTool(tool === "hline" ? "cursor" : "hline")}><Minus className="h-4 w-4" /></ToolIcon>
-            <ToolIcon label="Measure" on={tool === "measure"} click={() => setTool(tool === "measure" ? "cursor" : "measure")}><Ruler className="h-4 w-4" /></ToolIcon>
-            <ToolIcon label="Parallel channel" on={tool === "channel"} click={() => setTool(tool === "channel" ? "cursor" : "channel")}><span className="text-sm leading-none">≡</span></ToolIcon>
-            <ToolIcon label="Trend line" on={tool === "trend"} click={() => setTool(tool === "trend" ? "cursor" : "trend")}><TrendingUp className="h-4 w-4" /></ToolIcon>
-            <ToolIcon label="Ray" on={tool === "ray"} click={() => setTool(tool === "ray" ? "cursor" : "ray")}><span className="text-sm leading-none">/</span></ToolIcon>
+          <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-line bg-bg/95 px-1 py-1 shadow-[var(--shadow-dock)] backdrop-blur">
+            <span className="grid h-8 w-5 place-items-center text-faint" aria-hidden><DrawGlyph kind="grip" /></span>
+            <ToolIcon label="Rectangle" on={tool === "rect"} click={() => setTool(tool === "rect" ? "cursor" : "rect")}><DrawGlyph kind="rect" /></ToolIcon>
+            <ToolIcon label="Horizontal line" on={tool === "hline"} click={() => setTool(tool === "hline" ? "cursor" : "hline")}><DrawGlyph kind="hline" /></ToolIcon>
+            <ToolIcon label="Measure" on={tool === "measure"} click={() => setTool(tool === "measure" ? "cursor" : "measure")}><DrawGlyph kind="measure" /></ToolIcon>
+            <ToolIcon label="Parallel channel" on={tool === "channel"} click={() => setTool(tool === "channel" ? "cursor" : "channel")}><DrawGlyph kind="channel" /></ToolIcon>
+            <ToolIcon label="Trend line" on={tool === "trend"} click={() => setTool(tool === "trend" ? "cursor" : "trend")}><DrawGlyph kind="trend" /></ToolIcon>
+            <ToolIcon label="Ray" on={tool === "ray"} click={() => setTool(tool === "ray" ? "cursor" : "ray")}><DrawGlyph kind="ray" /></ToolIcon>
           </div>
         </div>
         <div className="absolute inset-x-3 bottom-8 z-10 flex items-center justify-between gap-2">
           <div className="flex h-12 min-w-0 items-center gap-1 rounded-full border border-line bg-bg pl-1 pr-2 shadow-[var(--shadow-dock)]">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold tracking-tight text-ink">TP</span>
+            <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold tracking-tight text-ink">
+              TP
+              <span className="absolute -right-0.5 -top-0.5 grid h-3 w-3 place-items-center rounded-full bg-ink text-[8px] leading-none text-accent">+</span>
+            </span>
             <button type="button" onClick={() => setSheet("symbol")} className="flex h-10 items-center gap-1 px-1 text-sm font-semibold">
               {inst.symbol}
               <ChevronDown className="h-3.5 w-3.5 text-muted" />
@@ -409,7 +411,7 @@ function ChartPage() {
           </div>
           <div className="flex h-12 items-center gap-1 rounded-full border border-line bg-bg px-2 shadow-[var(--shadow-dock)]">
             <Round label="Drawing tools" on={tool !== "cursor"} click={() => setSheet("draw")}><Pencil className="h-5 w-5" /></Round>
-            <Round label="Indicators" on={indicators.length > 0} click={() => setSheet("ind")}><TrendingUp className="h-5 w-5" /></Round>
+            <Round label="Indicators" on={indicators.length > 0} click={() => setSheet("ind")}><DrawGlyph kind="indicator" /></Round>
             <Round label="More chart settings" on={sheet === "more"} click={() => setSheet("more")}><Ellipsis className="h-5 w-5" /></Round>
           </div>
         </div>
@@ -523,6 +525,7 @@ function ChartPage() {
             {sheet === "more" && (
               <>
                 <p className="text-sm font-semibold">Chart settings</p>
+                <p className="mt-1 text-xs text-muted">{labelFor(status)} · {note}</p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   {(["candle", "bar", "line", "area"] as ChartStyle[]).map((item) => (
                     <button key={item} type="button" onClick={() => setStyle(item)} className={`h-11 rounded-2xl text-sm capitalize ${style === item ? "bg-ink text-bg" : "bg-field"}`}>{item}</button>
@@ -579,11 +582,66 @@ function quotePx(value: number | null) {
 
 function GoldMark() {
   return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-ink" aria-hidden>
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-        <path d="M4 16h16l-2 4H6l-2-4zm1.2-2h13.6l-1.2-3H6.4l-1.2 3zm1.5-5h10.6L15 6H9l-2.3 3z" />
+    <span className="grid h-8 w-8 shrink-0 place-items-center text-accent" aria-hidden>
+      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
+        <path d="M3.2 16.6h17.6l-1.7 3.6H4.9l-1.7-3.6zm1.2-1.8h15.2L18 11.6H6L4.4 14.8zm1.5-4.6h12.2L16.4 6.4H7.6L5.9 10.2z" />
       </svg>
     </span>
+  );
+}
+
+function DrawGlyph({ kind }: { kind: "grip" | "rect" | "hline" | "measure" | "channel" | "trend" | "ray" | "indicator" }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+      {kind === "grip" && (
+        <g fill="currentColor" stroke="none">
+          {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.3" />))}
+        </g>
+      )}
+      {kind === "rect" && (
+        <>
+          <rect x="6" y="6" width="12" height="12" rx="1.5" {...common} />
+          {[[6, 6], [18, 6], [6, 18], [18, 18]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" fill="currentColor" stroke="none" />)}
+        </>
+      )}
+      {kind === "hline" && (
+        <>
+          <path d="M5 12h14" {...common} />
+          <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
+        </>
+      )}
+      {kind === "measure" && (
+        <>
+          <path d="M6 17 L17 6" {...common} />
+          <path d="M6 17v-4M6 17h4M17 6v4M17 6h-4" {...common} />
+        </>
+      )}
+      {kind === "channel" && (
+        <>
+          <path d="M4 8h16M4 12h16M4 16h16" {...common} />
+          <circle cx="4" cy="8" r="1.3" fill="currentColor" stroke="none" />
+          <circle cx="20" cy="8" r="1.3" fill="currentColor" stroke="none" />
+          <circle cx="4" cy="16" r="1.3" fill="currentColor" stroke="none" />
+          <circle cx="20" cy="16" r="1.3" fill="currentColor" stroke="none" />
+        </>
+      )}
+      {kind === "trend" && (
+        <>
+          <path d="M5 17 L19 7" {...common} />
+          <circle cx="5" cy="17" r="1.7" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="7" r="1.7" fill="currentColor" stroke="none" />
+        </>
+      )}
+      {kind === "ray" && (
+        <>
+          <path d="M6 16 L18 8" {...common} />
+          <circle cx="6" cy="16" r="1.7" fill="currentColor" stroke="none" />
+        </>
+      )}
+      {kind === "indicator" && <path d="M4 16l4-5 3 3 4-6 5 4" {...common} />}
+    </svg>
   );
 }
 

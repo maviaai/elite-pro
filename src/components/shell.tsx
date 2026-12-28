@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Calculator,
@@ -41,11 +42,11 @@ export function Shell({ children }: { children: ReactNode }) {
         {children}
       </div>
       {chart ? (
-        <nav className="border-t border-line bg-bg px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1" aria-label="Primary">
-          <div className="mx-auto grid max-w-lg grid-cols-5">
+        <nav className="px-3 pb-[max(0.45rem,env(safe-area-inset-bottom))]" aria-label="Primary">
+          <div className="mx-auto grid max-w-lg grid-cols-5 rounded-[28px] border border-line bg-bg px-1 py-1 shadow-[var(--shadow-dock)]">
             {DOCK.map((item) => {
               const on = item.to === "/chart";
-              const Icon = item.icon;
+              const Icon = item.to === "/explore" ? BarChart3 : item.icon;
               return (
                 <Link
                   key={item.to}
@@ -59,7 +60,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     <Icon className="h-5 w-5" strokeWidth={on ? 2.2 : 1.8} />
                   </span>
                   <span className={on ? "text-accent" : "text-fg"}>{item.label}</span>
-                  <span className={`h-0.5 w-7 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
+                  <span className={`mt-0.5 h-0.5 w-8 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
                 </Link>
               );
             })}

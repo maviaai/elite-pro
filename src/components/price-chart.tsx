@@ -130,7 +130,11 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: true },
         kineticScroll: { touch: true, mouse: false },
       });
-      const priceFormat = { type: "price" as const, precision, minMove: precision === 3 ? 0.001 : 0.00001 };
+      const priceFormat = {
+        type: "custom" as const,
+        minMove: precision === 3 ? 0.001 : 0.00001,
+        formatter: (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }),
+      };
       const style = propsRef.current.style;
       const priceLine = { priceLineVisible: true, lastValueVisible: false, priceLineStyle: lc.LineStyle.Dotted, priceLineColor: bear, priceLineWidth: 1 as const };
       const main =
