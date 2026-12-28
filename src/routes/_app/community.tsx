@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { addComment, listComments, listIdeas, postIdea, reportIdea, toggleLike, type IdeaRow } from "@/lib/account";
 import { getCandles } from "@/lib/market";
@@ -95,6 +95,7 @@ function Spark({ symbol }: { symbol: string }) {
   const [d, setD] = useState("");
   useEffect(() => {
     let cancel = false;
+    setD("");
     getCandles({ data: { symbol, frame: "5m" } }).then((result) => {
       if (cancel || result.bars.length < 2) return;
       const bars = result.bars.slice(-40);
@@ -111,11 +112,13 @@ function Spark({ symbol }: { symbol: string }) {
     }).catch(() => undefined);
     return () => { cancel = true; };
   }, [symbol]);
-  if (!d) return <div className="mt-3 h-20 rounded-xl bg-field" />;
   return (
-    <svg viewBox="0 0 280 80" className="mt-3 h-20 w-full" aria-hidden>
-      <polyline fill="none" stroke="#111" strokeWidth="1.5" points={d} />
-    </svg>
+    <Link to="/chart" search={{ symbol }} className="mt-3 block rounded-xl border border-line p-2">
+      {d ? <svg viewBox="0 0 280 80" className="h-20 w-full text-accent" aria-hidden>
+        <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={d} />
+      </svg> : <p className="grid h-20 place-items-center text-xs text-muted">Snapshot unavailable</p>}
+      <span className="flex justify-between text-xs text-muted"><span>5m snapshot</span><span className="font-medium text-accent">Open chart</span></span>
+    </Link>
   );
 }
 

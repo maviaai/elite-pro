@@ -24,3 +24,10 @@ The local database is an isolated, in-memory PGLite instance unless a dedicated 
 5. `npm run build` compiles only; it does not write to the database. Build and test a preview before merging. Verify sign-up/sign-in, account isolation, watchlist add/remove, charts, journal, alerts, password reset and mobile layout before release. Then deploy the reviewed production commit; inspect runtime errors after publishing.
 
 Quote/news providers are external and may return delayed data or fail. Price alerts are currently checked on the page against retrieved quotes, not background/push notifications.
+
+
+## Live charts
+
+Bitcoin and Ether charts connect directly to Binance's public BTCUSDT/ETHUSDT spot market streams (no API key). All chart timeframes receive real trades, and 1s candles have true one-second buckets. Exchange OHLC snapshots reconcile trades and recent history; there are no generated price ticks or candles. Live is shown only while recent exchange messages are arriving. The connection automatically retries, backfills history, and offers a manual reconnect and a return-to-latest control.
+
+The other instruments use the existing Yahoo Finance public feed, refreshed approximately every eight seconds when the chart is open. The source and actual last available provider timestamp are displayed; these are **delayed/public snapshots**, not guaranteed real-time broker prices. XAUUSD currently displays a COMEX gold futures proxy, not actual spot XAU/USD, and Binance crypto prices are quoted in USDT. To provide broker-grade live pricing for gold spot, forex, stocks and indices, connect a licensed market data service with matching historical and live symbol coverage. Do not put a provider API secret into frontend environment variables.
