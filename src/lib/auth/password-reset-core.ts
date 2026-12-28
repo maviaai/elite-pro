@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 
 const MAX_REQUESTS = 5;
@@ -28,7 +28,7 @@ function freshCode() {
 }
 
 export function mailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY?.trim());
+  return Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim());
 }
 
 /** Production (including Vercel) must never reveal a reset code. */
@@ -43,10 +43,10 @@ export function allowDevCode() {
 
 async function deliverCode(to: string, code: string) {
   const key = process.env.RESEND_API_KEY?.trim();
-  if (!key) return false;
+  if (!key || !mailConfigured()) return false;
   const from =
     process.env.EMAIL_FROM?.trim() ||
-    "Trading Pro Elite <onboarding@resend.dev>";
+    "Elite Pro <onboarding@resend.dev>";
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -57,7 +57,7 @@ async function deliverCode(to: string, code: string) {
     body: JSON.stringify({
       from,
       to: [to],
-      subject: "Your Trading Pro Elite reset code",
+      subject: "Your Elite Pro reset code",
       text: `Your password reset code is ${code}. It expires in 15 minutes. If you did not ask for this, you can ignore the email.`,
     }),
   });
@@ -117,6 +117,26 @@ export async function issueReset(sql: ResetSql, emailRaw: string) {
   return { delivered: true as const, devCode: null };
 }
 
+export async function verifyReset(sql: ResetSql, rawEmail: string, rawCode: string) {
+  const email = rawEmail.trim().toLowerCase();
+  const code = rawCode.trim();
+  if (!/^\d{8}$/.test(code)) throw new Error("Enter the 8-digit code");
+  const ticket = randomBytes(32).toString("hex");
+  const expected = hashResetCode(email,code);
+  const replacement = hashResetCode(email,ticket);
+  const result = await sql<{valid:boolean}>`
+    update password_resets
+    set attempts = case when code_hash = ${expected} then 0 else attempts + 1 end,
+        expires_at = case when code_hash = ${expected} then now() + interval '5 minutes' else expires_at end,
+        code_hash = case when code_hash = ${expected} then ${replacement} else code_hash end
+    where id = (select max(id) from password_resets where email = ${email})
+      and expires_at > now() and attempts < ${MAX_ATTEMPTS}
+    returning code_hash = ${replacement} as valid
+  `;
+  if (!result[0]?.valid) throw new Error("Invalid or expired code. Check your email or request another code.");
+  return ticket;
+}
+
 export async function completeReset(
   sql: ResetSql,
   emailRaw: string,
@@ -125,7 +145,7 @@ export async function completeReset(
 ) {
   const email = emailRaw.trim().toLowerCase();
   const code = codeRaw.trim();
-  if (!/^\d{8}$/.test(code)) throw new Error("Enter the 8-digit code");
+  if (!/^(?:\d{8}|[a-f0-9]{64})$/.test(code)) throw new Error("Invalid reset code");
   if (password.length < 8) throw new Error("Use at least 8 characters");
   const rows = await sql<{ id: number; code_hash: string; attempts: number }>`
     select id, code_hash, attempts from password_resets

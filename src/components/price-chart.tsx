@@ -99,8 +99,8 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
       const lc = await import("lightweight-charts");
       if (dead || !host.current || !canvasRef.current) return;
       const colors = readColors();
-      const bull = colors.up;
-      const bear = colors.down;
+      const bull = propsRef.current.theme === "light" ? "#325ede" : colors.up;
+      const bear = propsRef.current.theme === "light" ? "#222e40" : colors.down;
       const precision = (barsRef.current.at(-1)?.close ?? 1) >= 50 ? 3 : 5;
       const chart = lc.createChart(node, {
         autoSize: true,
@@ -399,6 +399,8 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
   useEffect(() => {
     redrawRef.current();
   }, [props.drawings, props.selectedId, props.showDrawings, props.tool, props.theme]);
+
+  useEffect(()=>{ draftRef.current=[]; dragRef.current=null; redrawRef.current(); },[props.tool,props.resetKey]);
 
   const localPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();

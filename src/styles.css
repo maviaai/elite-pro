@@ -208,3 +208,15 @@ html[data-theme="dark"] {
   .chart-desk > div { padding-block: 1px; }
   .chart-desk > p { display:none; }
 }
+.plan-banner { background: radial-gradient(ellipse at 88% 110%,color-mix(in srgb,var(--ep-gold) 36%,transparent),transparent 62%),linear-gradient(120deg,var(--ep-surface),var(--ep-accent-soft)); }
+header[hidden] {display:none}
+nav[data-dock] > div {border-radius:20px;padding:3px;background:var(--ep-field)}
+nav[data-dock] a[aria-current=page] {background:var(--ep-surface);color:var(--ep-accent);box-shadow:0 2px 6px var(--ep-shadow);border-radius:16px}
+nav[data-dock] a[href^="/chart"] {background:var(--ep-accent);color:var(--ep-bg);border-radius:16px}
+.chart-controls > div {border:1px solid var(--ep-line);border-radius:18px;padding-inline:5px;background:var(--ep-bg)}
+@media(prefers-reduced-motion:no-preference){
+  .launch-screen {animation:launch-out .82s ease both}
+  .launch-screen img {animation:ep-in .36s ease-out both}
+}
+@keyframes launch-out {0%,68%{opacity:1}100%{opacity:0;pointer-events:none}}
+@media(max-height:540px){.chart-palette{display:none}}

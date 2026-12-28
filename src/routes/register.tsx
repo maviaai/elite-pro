@@ -1,3 +1,4 @@
+import { AccessOptions } from "@/components/access-options";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -126,6 +127,7 @@ function RegisterPage() {
         >
           {pending ? "Creating…" : "Create account"}
         </button>
+        <AccessOptions />
       </form>
       <p className="mt-6 text-sm text-muted">
         Already have an account?{" "}

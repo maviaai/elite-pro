@@ -7,7 +7,7 @@ import {
   CandlestickChart,
   Compass,
   HelpCircle,
-  Home,
+  Bookmark,
   Inbox,
   LogOut,
   Menu,
@@ -45,7 +45,7 @@ type NavItem = {
 };
 
 const DESK: NavItem[] = [
-  { to: "/", label: "Overview", icon: Home },
+  { to: "/", label: "Watchlist", icon: Bookmark },
   { to: "/explore", label: "Markets", icon: Compass },
   {
     to: "/chart",
@@ -67,13 +67,13 @@ const ACCOUNT: NavItem[] = [
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/help", label: "Help center", icon: HelpCircle },
 ];
-const DOCK = [DESK[0], DESK[1], DESK[2], DESK[3], ACCOUNT[0]];
+const DOCK = [DESK[0], DESK[1], DESK[2], DESK[4], ACCOUNT[0]];
 
 function Brand() {
   return (
     <Link to="/" className="flex min-w-0 items-center gap-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-bg shadow-sm">
-        <CandlestickChart className="size-6" strokeWidth={2.2} />
+        <img src="/__grok/icon-192.png" className="size-10 rounded-xl" alt="" />
       </span>
       <span className="min-w-0">
         <span className="block text-base font-bold tracking-tight">
@@ -227,7 +227,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {accountFooter}
       </aside>
       <div className={`flex min-w-0 flex-1 flex-col ${chart ? "min-h-0" : ""}`}>
-        <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 lg:px-8">
+        <header hidden={chart} className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 lg:px-8">
           <div className="lg:hidden">
             <Brand />
           </div>
@@ -289,7 +289,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <nav
           className={`z-30 shrink-0 border-t border-line bg-surface px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1 lg:hidden ${chart ? "relative" : "fixed inset-x-0 bottom-0"}`}
-          aria-label="Primary"
+          aria-label="Primary" data-dock="elite"
         >
           <div className="mx-auto grid max-w-lg grid-cols-6 gap-1">
             {DOCK.map(({ to, label, icon: Icon, search }) => (
@@ -301,7 +301,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-[10px] font-medium ${path === to ? "bg-accent-soft text-accent" : "text-muted"}`}
               >
                 <Icon className="size-5" />
-                <span>{to === "/" ? "Home" : label}</span>
+                <span>{to === "/community" ? "Ideas" : label}</span>
               </Link>
             ))}
             <button

@@ -1,6 +1,7 @@
+import { Plans } from "@/components/plans";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Inbox, Settings, Bell, BookOpen, Calculator, HelpCircle, LogOut } from "lucide-react";
 import { signOut } from "@/lib/auth/client";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { getDeskProfile, saveDeskPrefs } from "@/lib/account";
@@ -77,9 +78,9 @@ function ProfilePage() {
   }
 
   return (
-    <main className="rise px-5 pt-8">
-      <PageTitle>Account</PageTitle>
-      <div className="mt-6 flex items-center gap-3">
+    <main className="rise mx-auto max-w-3xl px-4 pt-5">
+      <PageTitle>Profile</PageTitle>
+      <div className="mt-4 flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
         <span className="grid h-14 w-14 place-items-center rounded-full bg-accent-soft text-base font-semibold text-accent">
           {initial}
         </span>
@@ -95,6 +96,29 @@ function ProfilePage() {
           <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
+      <Plans />
+      <div className="overflow-hidden rounded-3xl border border-line bg-surface px-4">
+        {LINKS.map((item,i) => { const Icon=[Inbox,Settings,Bell,BookOpen,Calculator,HelpCircle][i]; return (
+          <Link
+            key={item.to}
+            to={item.to}
+            className="flex h-12 items-center justify-between border-b border-line text-sm"
+          >
+            <span className="flex items-center gap-3"><Icon className="size-4 text-accent"/>{item.label}</span>
+            <ChevronRight className="h-4 w-4 text-muted" />
+          </Link>
+        )})}
+        <button
+          type="button"
+          className="flex h-12 w-full items-center gap-3 text-sm text-down"
+          onClick={() => {
+            void signOut("/login");
+          }}
+        >
+          <LogOut className="size-4"/>Log out
+        </button>
+      </div>
+      <details className="mt-5 rounded-2xl border border-line bg-surface p-4"><summary className="cursor-pointer font-semibold">Account details and preferences</summary>
       <dl className="mt-5 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-2xl bg-field px-4 py-3">
           <dt className="text-muted">Username</dt>
@@ -113,7 +137,7 @@ function ProfilePage() {
         <div className="rounded-2xl bg-field px-4 py-3">
           <dt className="text-muted">Google</dt>
           <dd className="mt-1 font-medium">
-            {providers.includes("grok-google") ? "Connected" : "Not connected"}
+            {(providers.includes("google") || providers.includes("grok-google")) ? "Connected" : "Not connected"}
           </dd>
         </div>
       </dl>
@@ -166,27 +190,7 @@ function ProfilePage() {
         {note && <p className="text-sm text-up">{note}</p>}
       </div>
 
-      <div className="mt-6">
-        {LINKS.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            className="flex h-12 items-center justify-between border-b border-line text-sm"
-          >
-            {item.label}
-            <ChevronRight className="h-4 w-4 text-muted" />
-          </Link>
-        ))}
-        <button
-          type="button"
-          className="flex h-12 w-full items-center text-sm"
-          onClick={() => {
-            void signOut("/login");
-          }}
-        >
-          Log out
-        </button>
-      </div>
+      </details>
     </main>
   );
 }

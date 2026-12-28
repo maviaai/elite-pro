@@ -197,7 +197,12 @@ if (hosted && env("VERCEL_ENV") === "production" && !configuredSecret) {
   );
 }
 
+const googleId = env("GOOGLE_CLIENT_ID");
+const googleSecret = env("GOOGLE_CLIENT_SECRET");
 export const auth = betterAuth({
+  socialProviders: googleId && googleSecret ? {
+    google: { clientId: googleId, clientSecret: googleSecret, prompt: "select_account" },
+  } : {},
   baseURL,
   // Deployed apps inject BETTER_AUTH_SECRET. Preview: process-stable secret on
   // globalThis so HMR doesn't invalidate PGLite-backed sessions (see above).
@@ -225,7 +230,7 @@ export const auth = betterAuth({
       ],
       // X's synthetic email is never "verified", so don't gate linking on the
       // local user's email-verified state.
-      requireLocalEmailVerified: false,
+      requireLocalEmailVerified: true,
     },
   },
 
@@ -233,7 +238,7 @@ export const auth = betterAuth({
   // (incl. the client's `/get-session`) skip the DB — this shrinks the "loading"
   // window and reduces auth flicker. See the `auth` skill for the full
   // flicker-prevention guidance (gate on `isPending`; SSR the session).
-  session: { cookieCache: { enabled: !hosted, maxAge: 300 } },
+  session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 86400, cookieCache: { enabled: false, maxAge: 300 } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
   ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),

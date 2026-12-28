@@ -1,3 +1,4 @@
+import { AccessOptions } from "@/components/access-options";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { authEnabled, socialAuthEnabled, signIn } from "@/lib/auth/client";
@@ -116,6 +117,7 @@ function LoginPage() {
           >
             Create account
           </Link>
+          <AccessOptions />
           {socialAuthEnabled && (
             <div className="mt-3 space-y-3">
               <button

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X, Radio, RefreshCw, ArrowRight, Maximize2, Minimize2, ChartSpline } from "lucide-react";
+import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X, Radio, RefreshCw, ArrowRight, Maximize2, Minimize2, ChartSpline, Undo2, RectangleHorizontal, Ruler, TrendingUp, Minus, MousePointer2 } from "lucide-react";
 import type { Bar } from "@/lib/market";
 import { useMarketChart, type ChartStatus } from "@/lib/use-market-chart";
 import { findFrame, findInst, framesFor, UNIVERSE, type Frame } from "@/lib/universe";
@@ -95,6 +95,7 @@ function ChartPage() {
   const [indQuery, setIndQuery] = useState("");
   const [tool, setTool] = useState<ChartTool>("cursor");
   const [textLabel, setTextLabel] = useState("Note");
+  const [history,setHistory]=useState<Drawing[][]>([]);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hover, setHover] = useState<Bar | null>(null);
@@ -118,6 +119,7 @@ function ChartPage() {
   }, [prefsReady, frame, style, indicators, settings, crosshair, grid, showDrawings]);
 
   useEffect(() => {
+    setHistory([]);
     setDrawings(readDrawings(inst.symbol));
     setSelectedId(null);
     setTool("cursor");
@@ -135,9 +137,17 @@ function ChartPage() {
   useEffect(() => { setHover(null); }, [inst.symbol, effectiveFrame]);
 
   const saveDrawings = useCallback((next: Drawing[]) => {
+    setHistory(prev=>[...prev.slice(-19),drawings]);
     setDrawings(next);
     localStorage.setItem(`elite-draw:${inst.symbol}`, JSON.stringify(next));
-  }, [inst.symbol]);
+  }, [inst.symbol,drawings]);
+
+  function undo(){
+    const previous=history.at(-1);
+    if(!previous) return;
+    setHistory(history.slice(0,-1));setDrawings(previous);setSelectedId(null);
+    localStorage.setItem(`elite-draw:${inst.symbol}`,JSON.stringify(previous));
+  }
 
   const onHover = useCallback((bar: Bar | null) => {
     setHover((prev) => {
@@ -247,7 +257,12 @@ function ChartPage() {
           <span>L {quotePx((hover ?? last).low)}</span><span className={(hover ?? last).close >= (hover ?? last).open ? "text-up" : "text-down"}>C {quotePx((hover ?? last).close)}</span>
         </p>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-t-2xl border-t border-line">
+        {bars.length>0 && <div className="chart-palette absolute left-2 top-2 z-10 flex rounded-2xl border border-line bg-surface p-0.5 shadow-sm" role="toolbar" aria-label="Quick drawing tools">
+          {([["cursor","Pan",MousePointer2],["trend","Trend line",TrendingUp],["hline","Horizontal line",Minus],["rect","Rectangle",RectangleHorizontal],["measure","Measure",Ruler]] as const).map(([id,name,Icon])=>
+           <button type="button" key={id} title={name} aria-label={name} aria-pressed={tool===id} className="grid size-9 place-items-center rounded-xl text-muted aria-pressed:bg-accent-soft aria-pressed:text-accent" onClick={()=>setTool(tool===id?"cursor":id)}><Icon className="size-4"/></button>)}
+          <button type="button" title="Undo drawing" aria-label="Undo drawing" disabled={!history.length} onClick={undo} className="grid size-9 place-items-center rounded-xl text-muted"><Undo2 className="size-4"/></button>
+        </div>}
         {loading && bars.length === 0 && <div className="h-full animate-pulse bg-field" />}
         {!loading && bars.length === 0 && <div className="grid h-full place-content-center gap-3 px-8 text-center text-sm text-muted"><p>{note || "No candles for this symbol."}</p><button onClick={retry} type="button" className="mx-auto flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-fg"><RefreshCw className="size-4" />Retry feed</button></div>}
         {bars.length > 0 && (
@@ -276,7 +291,7 @@ function ChartPage() {
           />
         )}
       </div>
-      <div className="flex shrink-0 items-center justify-between gap-1 border-t border-line bg-surface px-2 py-1">
+      <div className="chart-controls flex shrink-0 items-center justify-between gap-1 border-t border-line bg-surface px-2 py-1">
           <div className="flex min-w-0 items-center gap-1">
             <button type="button" onClick={() => setSheet("symbol")} className="flex h-10 items-center gap-1 px-1 text-sm font-semibold">
               {inst.symbol}

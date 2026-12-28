@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { AccessOptions } from "@/components/access-options";
+import { useState, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  confirmPasswordReset,
+  confirmPasswordReset, verifyPasswordCode,
   requestPasswordReset,
 } from "@/lib/auth/password-reset";
 import { fieldClass } from "@/components/bits";
@@ -9,23 +10,27 @@ import { fieldClass } from "@/components/bits";
 export const Route = createFileRoute("/forgot")({ component: ForgotPage });
 
 function ForgotPage() {
+  const [ready,setReady]=useState(false);
+  useEffect(()=>setReady(true),[]);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [step, setStep] = useState<"ask" | "code" | "done">("ask");
+  const [step, setStep] = useState<"ask" | "code" | "password" | "done">("ask");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ticket,setTicket] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function send() {
+  async function send(address=email) {
+    setEmail(address);
     setBusy(true);
     setError(null);
     setDevCode(null);
     try {
-      const result = await requestPasswordReset({ data: { email } });
+      const result = await requestPasswordReset({ data: { email:address } });
       setDevCode(result.devCode);
-      setStep("code");
+      setTicket(""); setCode(""); setStep("code");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not send a reset code",
@@ -37,13 +42,22 @@ function ForgotPage() {
 
   async function apply() {
     setError(null);
+    if(step==="code"){
+      setBusy(true);
+      try {
+        setTicket(await verifyPasswordCode({data:{email,code}}));
+        setCode(""); setDevCode(null); setStep("password");
+      } catch { setError("Invalid or expired code. Check the digits or request another code."); }
+      finally {setBusy(false)}
+      return;
+    }
     if (password !== confirm) {
       setError("The two passwords do not match");
       return;
     }
     setBusy(true);
     try {
-      await confirmPasswordReset({ data: { email, code, password } });
+      await confirmPasswordReset({ data: { email, code:ticket, password } });
       setStep("done");
     } catch (err) {
       setError(
@@ -62,12 +76,13 @@ function ForgotPage() {
       <h1 className="mt-7 text-3xl font-semibold tracking-tight">
         Reset password
       </h1>
+      <AccessOptions reset />
       {step === "ask" && (
         <form
           className="auth-card space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void send();
+            void send(String(new FormData(event.currentTarget).get("email") ?? "").trim());
           }}
         >
           <p className="text-sm leading-6 text-muted">
@@ -76,7 +91,7 @@ function ForgotPage() {
           </p>
           <input
             className={fieldClass}
-            type="email"
+            type="email" name="email" disabled={!ready}
             autoComplete="email"
             required
             value={email}
@@ -86,14 +101,14 @@ function ForgotPage() {
           />
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !ready}
             className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg disabled:opacity-60"
           >
             {busy ? "Sending…" : "Send reset code"}
           </button>
         </form>
       )}
-      {step === "code" && (
+      {(step === "code" || step === "password") && (
         <form
           className="auth-card space-y-3"
           onSubmit={(event) => {
@@ -101,6 +116,7 @@ function ForgotPage() {
             void apply();
           }}
         >
+          {step==="code" ? <>
           <p className="text-sm leading-6 text-muted">
             {devCode
               ? "No mail server is configured in this development environment. The code is shown here so you can test. It is never shown in production."
@@ -117,10 +133,12 @@ function ForgotPage() {
             autoComplete="one-time-code"
             required
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g,"").slice(0,8))}
             aria-label="8-digit code"
-            placeholder="8-digit code"
+            placeholder="8-digit code" minLength={8} maxLength={8}
           />
+          </> : <>
+          <p className="text-sm text-up">Email confirmed. Choose a new password within five minutes.</p>
           <input
             className={fieldClass}
             type="password"
@@ -129,7 +147,7 @@ function ForgotPage() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             aria-label="New password"
-            placeholder="New password"
+            placeholder="New password" minLength={8} maxLength={128}
           />
           <input
             className={fieldClass}
@@ -140,13 +158,13 @@ function ForgotPage() {
             onChange={(event) => setConfirm(event.target.value)}
             aria-label="Confirm new password"
             placeholder="Confirm new password"
-          />
+          /></>}
           <button
             type="submit"
             disabled={busy}
             className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg disabled:opacity-60"
           >
-            {busy ? "Updating…" : "Update password"}
+            {busy ? "Please wait…" : step==="code" ? "Verify code" : "Update password"}
           </button>
           <button
             type="button"
@@ -156,6 +174,7 @@ function ForgotPage() {
           >
             Send a new code
           </button>
+          <button type="button" disabled={busy} className="w-full text-sm text-accent" onClick={()=>{setError(null);setStep("ask");setTicket("");setDevCode(null);setPassword("");setConfirm("")}}>Change email</button>
         </form>
       )}
       {step === "done" && (
