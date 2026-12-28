@@ -7,7 +7,9 @@ import { getDeskProfile, saveDeskPrefs } from "@/lib/account";
 import { PageTitle, fieldClass } from "@/components/bits";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 
-export const Route = createFileRoute("/_app/profile")({ component: ProfilePage });
+export const Route = createFileRoute("/_app/profile")({
+  component: ProfilePage,
+});
 
 const LINKS = [
   { to: "/inbox", label: "Notifications" },
@@ -39,14 +41,23 @@ function ProfilePage() {
         setCreatedAt(profile.createdAt);
         setVerified(profile.emailVerified);
         setProviders(profile.providers);
-        if (profile.theme === "light" || profile.theme === "dark" || profile.theme === "system") {
+        if (
+          profile.theme === "light" ||
+          profile.theme === "dark" ||
+          profile.theme === "system"
+        ) {
           setChoice(profile.theme);
         }
       })
-      .catch(() => undefined);
+      .catch(() =>
+        setError("Could not load account preferences. Please try again."),
+      );
   }, [setChoice]);
 
-  const handle = (username || user?.displayName || "Trader").replace(/\s+/g, "");
+  const handle = (username || user?.displayName || "Trader").replace(
+    /\s+/g,
+    "",
+  );
   const initial = handle.slice(0, 1).toUpperCase();
   const joined = createdAt ? new Date(createdAt).toLocaleDateString() : "—";
 
@@ -69,10 +80,16 @@ function ProfilePage() {
     <main className="rise px-5 pt-8">
       <PageTitle>Account</PageTitle>
       <div className="mt-6 flex items-center gap-3">
-        <span className="grid h-14 w-14 place-items-center rounded-full bg-accent-soft text-base font-semibold text-accent">{initial}</span>
+        <span className="grid h-14 w-14 place-items-center rounded-full bg-accent-soft text-base font-semibold text-accent">
+          {initial}
+        </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold tracking-wide">{user?.displayName || handle}</span>
-          <span className="block truncate text-sm text-muted">{user?.primaryEmail}</span>
+          <span className="block font-semibold tracking-wide">
+            {user?.displayName || handle}
+          </span>
+          <span className="block truncate text-sm text-muted">
+            {user?.primaryEmail}
+          </span>
         </span>
         <Link to="/settings" aria-label="Edit profile" className="text-muted">
           <ChevronRight className="h-4 w-4" />
@@ -89,11 +106,15 @@ function ProfilePage() {
         </div>
         <div className="rounded-2xl bg-field px-4 py-3">
           <dt className="text-muted">Email</dt>
-          <dd className="mt-1 font-medium">{verified ? "Verified" : "Unverified"}</dd>
+          <dd className="mt-1 font-medium">
+            {verified ? "Verified" : "Unverified"}
+          </dd>
         </div>
         <div className="rounded-2xl bg-field px-4 py-3">
           <dt className="text-muted">Google</dt>
-          <dd className="mt-1 font-medium">{providers.includes("grok-google") ? "Connected" : "Not connected"}</dd>
+          <dd className="mt-1 font-medium">
+            {providers.includes("grok-google") ? "Connected" : "Not connected"}
+          </dd>
         </div>
       </dl>
 
@@ -115,17 +136,30 @@ function ProfilePage() {
       <div className="mt-3 space-y-2">
         <label className="block text-sm text-muted">
           Timezone
-          <input className={`${fieldClass} mt-1`} value={timezone} onChange={(event) => setTimezone(event.target.value)} placeholder="UTC" />
+          <input
+            className={`${fieldClass} mt-1`}
+            value={timezone}
+            onChange={(event) => setTimezone(event.target.value)}
+            placeholder="UTC"
+          />
         </label>
         <label className="block text-sm text-muted">
           Language
-          <select className={`${fieldClass} mt-1`} value={language} onChange={(event) => setLanguage(event.target.value)}>
+          <select
+            className={`${fieldClass} mt-1`}
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+          >
             <option value="en">English</option>
             <option value="ur">Urdu</option>
             <option value="ar">Arabic</option>
           </select>
         </label>
-        <button type="button" className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg" onClick={() => void save()}>
+        <button
+          type="button"
+          className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg"
+          onClick={() => void save()}
+        >
           Save preferences
         </button>
         {error && <p className="text-sm text-down">{error}</p>}
@@ -134,12 +168,22 @@ function ProfilePage() {
 
       <div className="mt-6">
         {LINKS.map((item) => (
-          <Link key={item.to} to={item.to} className="flex h-12 items-center justify-between border-b border-line text-sm">
+          <Link
+            key={item.to}
+            to={item.to}
+            className="flex h-12 items-center justify-between border-b border-line text-sm"
+          >
             {item.label}
             <ChevronRight className="h-4 w-4 text-muted" />
           </Link>
         ))}
-        <button type="button" className="flex h-12 w-full items-center text-sm" onClick={() => { void signOut("/login"); }}>
+        <button
+          type="button"
+          className="flex h-12 w-full items-center text-sm"
+          onClick={() => {
+            void signOut("/login");
+          }}
+        >
           Log out
         </button>
       </div>

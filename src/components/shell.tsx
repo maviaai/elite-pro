@@ -1,7 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BarChart3,
   Bell,
   BookOpen,
   Calculator,
@@ -10,175 +9,343 @@ import {
   HelpCircle,
   Home,
   Inbox,
+  LogOut,
   Menu,
+  Moon,
   Newspaper,
   Settings,
-  Star,
+  Sun,
   UserRound,
   Users,
   X,
+  type LucideIcon,
 } from "lucide-react";
-import { signOut } from "@/lib/auth/client";
+import { signOut, authEnabled } from "@/lib/auth/client";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { useCurrentUser } from "@/lib/auth/use-current-user";
 
-const DOCK = [
-  { to: "/", label: "Home", icon: Home },
+type Destination =
+  | "/"
+  | "/explore"
+  | "/chart"
+  | "/news"
+  | "/community"
+  | "/profile"
+  | "/alerts"
+  | "/journal"
+  | "/risk"
+  | "/inbox"
+  | "/settings"
+  | "/help";
+type NavItem = {
+  to: Destination;
+  label: string;
+  icon: LucideIcon;
+  search?: { symbol: string };
+};
+
+const DESK: NavItem[] = [
+  { to: "/", label: "Overview", icon: Home },
   { to: "/explore", label: "Markets", icon: Compass },
-  { to: "/chart", label: "Charts", icon: CandlestickChart, center: true },
+  {
+    to: "/chart",
+    label: "Charts",
+    icon: CandlestickChart,
+    search: { symbol: "XAUUSD" },
+  },
   { to: "/news", label: "News", icon: Newspaper },
+  { to: "/community", label: "Community", icon: Users },
+];
+const TOOLS: NavItem[] = [
+  { to: "/alerts", label: "Price alerts", icon: Bell },
+  { to: "/journal", label: "Trade journal", icon: BookOpen },
+  { to: "/risk", label: "Risk calculator", icon: Calculator },
+];
+const ACCOUNT: NavItem[] = [
   { to: "/profile", label: "Profile", icon: UserRound },
-] as const;
+  { to: "/inbox", label: "Inbox", icon: Inbox },
+  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/help", label: "Help center", icon: HelpCircle },
+];
+const DOCK = [DESK[0], DESK[1], DESK[2], DESK[3], ACCOUNT[0]];
 
-export function Shell({ children }: { children: ReactNode }) {
-  const path = useRouterState({ select: (state) => state.location.pathname });
-  const [menu, setMenu] = useState(false);
-  const { choice, setChoice } = useTheme();
-
-  const chart = path === "/chart";
-
+function Brand() {
   return (
-    <div className={chart ? "flex h-dvh flex-col overflow-hidden bg-bg text-fg" : "min-h-screen bg-bg text-fg"}>
-      <div className={chart ? "relative min-h-0 flex-1" : "mx-auto min-h-screen w-full max-w-lg pb-28 lg:max-w-5xl lg:px-6"}>
-        {children}
-      </div>
-      {chart ? (
-        <nav className="px-3 pb-[max(0.45rem,env(safe-area-inset-bottom))]" aria-label="Primary">
-          <div className="mx-auto grid max-w-lg grid-cols-5 rounded-[28px] border border-line bg-bg px-1 py-1 shadow-[var(--shadow-dock)]">
-            {DOCK.map((item) => {
-              const on = item.to === "/chart";
-              const Icon = item.to === "/explore" ? BarChart3 : item.icon;
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  search={"center" in item && item.center ? { symbol: "XAUUSD" } : undefined}
-                  aria-label={item.label}
-                  aria-current={on ? "page" : undefined}
-                  className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium"
-                >
-                  <span className={`grid h-9 w-9 place-items-center rounded-full ${on ? "bg-accent-soft text-accent" : "text-fg"}`}>
-                    <Icon className="h-5 w-5" strokeWidth={on ? 2.2 : 1.8} />
-                  </span>
-                  <span className={on ? "text-accent" : "text-fg"}>{item.label}</span>
-                  <span className={`mt-0.5 h-0.5 w-8 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
-      ) : (
-      <nav className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4" aria-label="Primary">
-        <div className="flex items-center gap-1 rounded-full border border-line bg-bg px-2 py-1.5 shadow-[var(--shadow-dock)]">
-          <button
-            type="button"
-            aria-label="Menu"
-            aria-expanded={menu}
-            onClick={() => setMenu(true)}
-            className="grid h-11 w-11 place-items-center rounded-full bg-accent-soft text-accent"
-          >
-            <Menu className="h-5 w-5" strokeWidth={2} />
-          </button>
-          {DOCK.map((item) => {
-            const on = item.to === "/" ? path === "/" : path === item.to || path.startsWith(`${item.to}/`);
-            const Icon = item.icon;
-            if ("center" in item && item.center) {
-              return (
-                <Link key={item.to} to="/chart" search={{ symbol: "XAUUSD" }} aria-label={item.label} aria-current={on ? "page" : undefined} className="grid h-12 w-12 place-items-center rounded-full bg-accent text-bg">
-                  <Icon className="h-5 w-5" strokeWidth={2.2} />
-                </Link>
-              );
-            }
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-label={item.label}
-                aria-current={on ? "page" : undefined}
-                className={`grid h-11 w-11 place-items-center rounded-full ${on ? "bg-accent-soft text-accent" : "text-fg"}`}
-              >
-                <Icon className="h-5 w-5" strokeWidth={1.8} />
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
-      )}
-      {menu && (
-        <div className="fixed inset-0 z-40 bg-bg">
-          <div className="mx-auto flex h-full w-full max-w-lg flex-col px-5 py-6 lg:max-w-5xl">
-            <div className="flex items-center justify-between">
-              <p className="text-2xl font-semibold">Menu</p>
-              <button type="button" aria-label="Close menu" onClick={() => setMenu(false)} className="grid h-11 w-11 place-items-center rounded-full bg-field">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-6 space-y-6 overflow-y-auto">
-              <div className="grid grid-cols-3 gap-2">
-                {(["light", "dark", "system"] as ThemeChoice[]).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setChoice(item)}
-                    className={`h-11 rounded-2xl text-sm capitalize ${choice === item ? "bg-accent text-[#1a1814]" : "bg-field"}`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-              <MenuGroup title="Desk" onPick={() => setMenu(false)} items={[
-                { to: "/", label: "Home", icon: Home },
-                { to: "/explore", label: "Markets", icon: Compass },
-                { to: "/chart", label: "Charts", icon: CandlestickChart, search: { symbol: "XAUUSD" } },
-                { to: "/news", label: "News", icon: Newspaper },
-                { to: "/community", label: "Community", icon: Users },
-              ]} />
-              <MenuGroup title="Account" onPick={() => setMenu(false)} items={[
-                { to: "/profile", label: "Profile", icon: UserRound },
-                { to: "/alerts", label: "Price alerts", icon: Bell },
-                { to: "/journal", label: "Trade journal", icon: BookOpen },
-                { to: "/risk", label: "Risk calculator", icon: Calculator },
-                { to: "/inbox", label: "Inbox", icon: Inbox },
-                { to: "/settings", label: "Settings", icon: Settings },
-                { to: "/help", label: "Help center", icon: HelpCircle },
-              ]} />
-              <button
-                type="button"
-                className="h-12 w-full rounded-2xl bg-ink text-sm font-medium text-bg"
-                onClick={() => { void signOut("/login"); }}
-              >
-                Log out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    <Link to="/" className="flex min-w-0 items-center gap-3">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-bg shadow-sm">
+        <CandlestickChart className="size-6" strokeWidth={2.2} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base font-bold tracking-tight">
+          ELITE PRO
+        </span>
+        <span className="block text-xs text-muted">Trading desk</span>
+      </span>
+    </Link>
   );
 }
 
-function MenuGroup({
+function NavGroup({
   title,
   items,
+  path,
   onPick,
 }: {
   title: string;
-  onPick: () => void;
-  items: { to: "/" | "/explore" | "/chart" | "/news" | "/community" | "/profile" | "/alerts" | "/journal" | "/risk" | "/inbox" | "/settings" | "/help"; label: string; icon: typeof Star; search?: { symbol: string } }[];
+  items: NavItem[];
+  path: string;
+  onPick?: () => void;
 }) {
   return (
-    <section>
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{title}</p>
-      <div className="mt-2 overflow-hidden rounded-2xl border border-line">
-        {items.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link key={item.to} to={item.to} search={item.search} onClick={onPick} className="flex h-12 items-center gap-3 border-b border-line px-3 text-sm last:border-b-0">
-              <Icon className="h-4 w-4 text-muted" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </div>
+    <section className="space-y-1">
+      <h2 className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[.11em] text-muted">
+        {title}
+      </h2>
+      {items.map(({ to, label, icon: Icon, search }) => {
+        const active = path === to;
+        return (
+          <Link
+            key={to}
+            to={to}
+            search={search}
+            onClick={onPick}
+            aria-current={active ? "page" : undefined}
+            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${active ? "bg-accent-soft text-accent" : "text-muted hover:bg-field hover:text-fg"}`}
+          >
+            <Icon className="size-[18px] shrink-0" />
+            {label}
+          </Link>
+        );
+      })}
     </section>
+  );
+}
+function ThemeButtons() {
+  const { choice, setChoice } = useTheme();
+  return (
+    <div
+      className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-bg p-1"
+      aria-label="Appearance"
+    >
+      {(["light", "dark", "system"] as ThemeChoice[]).map((theme) => (
+        <button
+          type="button"
+          key={theme}
+          onClick={() => setChoice(theme)}
+          aria-pressed={theme === choice}
+          className={`rounded-lg px-1 py-2 text-xs capitalize ${theme === choice ? "bg-accent-soft font-semibold text-accent" : "text-muted hover:text-fg"}`}
+        >
+          {theme}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function Shell({ children }: { children: ReactNode }) {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const user = useCurrentUser();
+  const { resolved, setChoice } = useTheme();
+  const [menu, setMenu] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const chart = path === "/chart";
+  useEffect(() => {
+    setMenu(false);
+  }, [path]);
+  useEffect(() => {
+    const el = dialog.current;
+    if (menu && el && !el.open) el.showModal();
+    if (!menu && el?.open) el.close();
+  }, [menu]);
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await signOut("/login");
+    } catch {
+      setLogoutError("Could not sign out. Please try again.");
+      setLoggingOut(false);
+    }
+  }
+  const profileName = user?.displayName || "Your account";
+  const groups = (onPick?: () => void) => (
+    <>
+      <NavGroup title="Workspace" items={DESK} path={path} onPick={onPick} />
+      <NavGroup
+        title="Trading tools"
+        items={TOOLS}
+        path={path}
+        onPick={onPick}
+      />
+      <NavGroup title="Account" items={ACCOUNT} path={path} onPick={onPick} />
+    </>
+  );
+  const accountFooter = (
+    <div className="space-y-3 border-t border-line pt-4">
+      <ThemeButtons />
+      {authEnabled && (
+        <button
+          type="button"
+          onClick={() => void logout()}
+          disabled={loggingOut}
+          className="flex w-full items-center gap-3 rounded-xl p-3 text-sm font-medium text-muted hover:bg-field hover:text-fg"
+        >
+          <LogOut className="size-4" />
+          {loggingOut ? "Signing out…" : "Log out"}
+        </button>
+      )}
+      {logoutError && (
+        <p role="alert" className="text-xs text-down">
+          {logoutError}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      className={`bg-bg text-fg ${chart ? "flex h-dvh flex-col overflow-hidden lg:flex-row" : "min-h-dvh lg:flex"}`}
+    >
+      <a
+        href="#desk-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-bg"
+      >
+        Skip to content
+      </a>
+      <aside
+        className={`hidden w-[248px] shrink-0 flex-col border-r border-line bg-surface px-4 py-6 lg:flex ${chart ? "h-full" : "sticky top-0 h-dvh"}`}
+      >
+        <Brand />
+        <nav
+          aria-label="Workspace"
+          className="mt-8 flex-1 space-y-5 overflow-y-auto"
+        >
+          {groups()}
+        </nav>
+        {accountFooter}
+      </aside>
+      <div className={`flex min-w-0 flex-1 flex-col ${chart ? "min-h-0" : ""}`}>
+        <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 lg:px-8">
+          <div className="lg:hidden">
+            <Brand />
+          </div>
+          <div className="hidden items-center gap-2 text-sm text-muted lg:flex">
+            <span>Workspace</span>
+            <span aria-hidden="true">/</span>
+            <span className="font-medium text-fg">
+              {[...DESK, ...TOOLS, ...ACCOUNT].find((item) => item.to === path)
+                ?.label ?? "Elite Pro"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label={
+                resolved === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              onClick={() => setChoice(resolved === "dark" ? "light" : "dark")}
+              className="grid size-10 place-items-center rounded-xl border border-line text-muted hover:text-fg"
+            >
+              {resolved === "dark" ? (
+                <Sun className="size-4" />
+              ) : (
+                <Moon className="size-4" />
+              )}
+            </button>
+            <Link
+              to="/alerts"
+              aria-label="Price alerts"
+              className="hidden size-10 place-items-center rounded-xl border border-line text-muted hover:text-fg sm:grid"
+            >
+              <Bell className="size-4" />
+            </Link>
+            <Link
+              to="/profile"
+              aria-label="Open profile"
+              className="flex items-center gap-2 rounded-xl border border-line px-2 py-1.5 hover:bg-field"
+            >
+              <span className="grid size-7 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
+                {profileName[0]?.toUpperCase()}
+              </span>
+              <span className="hidden max-w-32 truncate text-sm font-medium sm:block">
+                {profileName}
+              </span>
+            </Link>
+          </div>
+        </header>
+        <div
+          id="desk-content"
+          className={
+            chart
+              ? "relative min-h-0 flex-1"
+              : "mx-auto w-full max-w-[1440px] flex-1 pb-24 lg:pb-10"
+          }
+        >
+          {children}
+        </div>
+        <nav
+          className={`z-30 shrink-0 border-t border-line bg-surface px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1 lg:hidden ${chart ? "relative" : "fixed inset-x-0 bottom-0"}`}
+          aria-label="Primary"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-6 gap-1">
+            {DOCK.map(({ to, label, icon: Icon, search }) => (
+              <Link
+                key={to}
+                to={to}
+                search={search}
+                aria-current={path === to ? "page" : undefined}
+                className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-[10px] font-medium ${path === to ? "bg-accent-soft text-accent" : "text-muted"}`}
+              >
+                <Icon className="size-5" />
+                <span>{to === "/" ? "Home" : label}</span>
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={() => setMenu(true)}
+              aria-expanded={menu}
+              className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-medium text-muted"
+            >
+              <Menu className="size-5" />
+              More
+            </button>
+          </div>
+        </nav>
+      </div>
+      <dialog
+        ref={dialog}
+        onClose={() => setMenu(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setMenu(false);
+        }}
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-fg backdrop:bg-black/50"
+        aria-label="Navigation menu"
+      >
+        <div className="ml-auto flex h-full w-full max-w-sm flex-col bg-surface p-5 shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <Brand />
+            <button
+              type="button"
+              onClick={() => setMenu(false)}
+              aria-label="Close menu"
+              className="grid size-11 place-items-center rounded-xl bg-field"
+            >
+              <X className="size-5" />
+            </button>
+          </div>
+          <nav
+            aria-label="More navigation"
+            className="mt-6 flex-1 space-y-5 overflow-y-auto"
+          >
+            {groups(() => setMenu(false))}
+          </nav>
+          {accountFooter}
+        </div>
+      </dialog>
+    </div>
   );
 }

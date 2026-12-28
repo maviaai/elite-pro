@@ -15,7 +15,8 @@ import {
 
 const execFileAsync = promisify(execFile);
 const WRAPPER = join(projectRoot(), "scripts/with-app-env.mjs");
-const PRINT_FLAG = "process.stdout.write(String(process.env.VITE_AUTH_ENABLED));";
+const PRINT_FLAG =
+  "process.stdout.write(String(process.env.VITE_AUTH_ENABLED));";
 
 function makeWorkspace(appEnvJson) {
   const root = mkdtempSync(join(tmpdir(), "app-env-"));
@@ -33,9 +34,12 @@ test("keeps VITE_-prefixed string entries", () => {
 });
 
 test("drops non-VITE keys, non-string values and malformed documents", () => {
-  assert.deepEqual(parseAppEnv('{"DATABASE_URL":"postgres://x","VITE_N":1,"VITE_OK":"y"}'), {
-    VITE_OK: "y",
-  });
+  assert.deepEqual(
+    parseAppEnv('{"DATABASE_URL":"postgres://x","VITE_N":1,"VITE_OK":"y"}'),
+    {
+      VITE_OK: "y",
+    },
+  );
   assert.deepEqual(parseAppEnv("not json"), {});
   assert.deepEqual(parseAppEnv('["VITE_AUTH_ENABLED"]'), {});
   assert.deepEqual(parseAppEnv("null"), {});
@@ -59,8 +63,8 @@ test("an explicit process-env override wins over the file", () => {
   assert.equal(merged.PATH, "/usr/bin");
 });
 
-test("the template ships auth off", () => {
-  assert.deepEqual(readAppEnv(projectRoot()), { VITE_AUTH_ENABLED: "false" });
+test("the exported app defaults to enabled authentication", () => {
+  assert.notEqual(readAppEnv(projectRoot()).VITE_AUTH_ENABLED, "false");
 });
 
 test("vite loadEnv resolves the wrapped value", () => {
@@ -80,7 +84,13 @@ test("the wrapped command runs with the app env applied", async () => {
     "-e",
     PRINT_FLAG,
   ]);
-  assert.equal(stdout, "false");
+  assert.equal(
+    stdout,
+    String(
+      process.env.VITE_AUTH_ENABLED ??
+        readAppEnv(projectRoot()).VITE_AUTH_ENABLED,
+    ),
+  );
 });
 
 test("the wrapped command sees an explicit override, not the file value", async () => {
@@ -94,7 +104,12 @@ test("the wrapped command sees an explicit override, not the file value", async 
 
 test("the wrapper propagates the command's exit code", async () => {
   await assert.rejects(
-    execFileAsync(process.execPath, [WRAPPER, process.execPath, "-e", "process.exit(3)"]),
+    execFileAsync(process.execPath, [
+      WRAPPER,
+      process.execPath,
+      "-e",
+      "process.exit(3)",
+    ]),
     (err) => err.code === 3,
   );
 });
@@ -124,5 +139,11 @@ test("the CLI still runs when invoked through a symlinked path", async () => {
     "-e",
     PRINT_FLAG,
   ]);
-  assert.equal(stdout, "false");
+  assert.equal(
+    stdout,
+    String(
+      process.env.VITE_AUTH_ENABLED ??
+        readAppEnv(projectRoot()).VITE_AUTH_ENABLED,
+    ),
+  );
 });

@@ -12,15 +12,21 @@ const TONE: Record<Tone, string> = {
 export function Badge({ text, tone }: { text: string; tone: string }) {
   const toneKey = (tone in TONE ? tone : "ink") as Tone;
   return (
-    <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold ${TONE[toneKey]}`}>
+    <span
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold ${TONE[toneKey]}`}
+    >
       {text}
     </span>
   );
 }
 
 export const fieldClass =
-  "h-12 w-full rounded-2xl bg-field px-4 text-base text-fg outline-none placeholder:text-muted";
+  "h-12 w-full rounded-xl border border-line bg-surface px-4 text-base text-fg placeholder:text-muted focus-visible:outline-accent";
 
 export function PageTitle({ children }: { children: string }) {
-  return <h1 className="text-3xl font-semibold tracking-tight">{children}</h1>;
+  return (
+    <h1 className="text-[28px] font-semibold tracking-tight sm:text-3xl">
+      {children}
+    </h1>
+  );
 }

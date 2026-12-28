@@ -1,9 +1,4 @@
-import {
-  importJWK,
-  jwtVerify,
-  type JWK,
-  type JWTVerifyGetKey,
-} from "jose";
+import { importJWK, jwtVerify, type JWK, type JWTVerifyGetKey } from "jose";
 import { env, isWorkspacePreview } from "../env.server.ts";
 
 export const GATE_IDENTITY_HEADER = "x-grok-identity";
@@ -27,7 +22,10 @@ export type GateJwks = { keys: JWK[] };
 export type JwksFetch = (url: string) => Promise<GateJwks | null>;
 
 export function gateIdentityEnabled(): boolean {
-  return env("VITE_AUTH_ENABLED") !== "false";
+  return (
+    env("VITE_AUTH_ENABLED") !== "false" &&
+    (!env("VERCEL") || Boolean(env("GROK_PROJECT_ID")))
+  );
 }
 
 export function gateTokenAudience(): string {

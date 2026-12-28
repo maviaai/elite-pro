@@ -5,25 +5,12 @@ import { DEFAULT_WATCH, findInst } from "@/lib/universe";
 import { stamp } from "@/lib/format";
 
 function cleanUser(raw: string) {
-  return raw.trim().toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 20);
 }
-
-export const resolveIdentifier = createServerFn({ method: "POST" })
-  .validator((raw: string) => raw.trim())
-  .handler(async ({ data }) => {
-    if (!data) throw new Error("Enter your email or username");
-    if (data.includes("@")) return { email: data.toLowerCase() };
-    const sql = await getSql();
-    const rows = await sql<{ email: string }>`
-      select u.email as email
-      from profiles p
-      join "user" u on u.id = p.user_id
-      where lower(p.username) = ${data.toLowerCase()}
-      limit 1
-    `;
-    if (!rows[0]) throw new Error("Email or username and password do not match");
-    return { email: rows[0].email };
-  });
 
 export const claimUsername = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -81,11 +68,18 @@ export const getDeskProfile = createServerFn({ method: "GET" })
 
 export const saveDeskPrefs = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((raw: { timezone?: string; language?: string; theme?: string }) => ({
-    timezone: String(raw?.timezone ?? "UTC").slice(0, 64),
-    language: String(raw?.language ?? "en").slice(0, 8),
-    theme: raw?.theme === "light" || raw?.theme === "dark" || raw?.theme === "system" ? raw.theme : "system",
-  }))
+  .validator(
+    (raw: { timezone?: string; language?: string; theme?: string }) => ({
+      timezone: String(raw?.timezone ?? "UTC").slice(0, 64),
+      language: String(raw?.language ?? "en").slice(0, 8),
+      theme:
+        raw?.theme === "light" ||
+        raw?.theme === "dark" ||
+        raw?.theme === "system"
+          ? raw.theme
+          : "system",
+    }),
+  )
   .handler(async ({ context, data }) => {
     const sql = await getSql();
     await sql`
@@ -99,11 +93,19 @@ export const saveDeskPrefs = createServerFn({ method: "POST" })
 
 async function ensureWatch(userId: string) {
   const sql = await getSql();
-  const rows = await sql<{ n: number }>`select count(*)::int as n from watch_items where user_id = ${userId}`;
-  if (Number(rows[0]?.n ?? 0) > 0) return;
-  for (const symbol of DEFAULT_WATCH) {
-    await sql`insert into watch_items (user_id, list_name, symbol) values (${userId}, ${"My list"}, ${symbol})`;
-  }
+  await sql`
+    with initialized as (
+      insert into profiles (user_id, watchlist_initialized) values (${userId}, true)
+      on conflict (user_id) do update set watchlist_initialized = true
+      where not profiles.watchlist_initialized
+      returning user_id
+    )
+    insert into watch_items (user_id, list_name, symbol)
+    select initialized.user_id, 'My list', defaults.symbol
+    from initialized cross join jsonb_array_elements_text(${JSON.stringify(DEFAULT_WATCH)}::jsonb) as defaults(symbol)
+    where not exists (select 1 from watch_items where watch_items.user_id = initialized.user_id)
+    on conflict (user_id, list_name, symbol) do nothing
+  `;
 }
 
 export const listWatch = createServerFn({ method: "GET" })
@@ -121,7 +123,10 @@ export const listWatch = createServerFn({ method: "GET" })
 export const addWatch = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { list: string; symbol: string }) => ({
-    list: String(input?.list ?? "My list").trim().slice(0, 32) || "My list",
+    list:
+      String(input?.list ?? "My list")
+        .trim()
+        .slice(0, 32) || "My list",
     symbol: String(input?.symbol ?? "").toUpperCase(),
   }))
   .handler(async ({ context, data }) => {
@@ -197,13 +202,17 @@ export const postIdea = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { symbol: string; body: string }) => ({
     symbol: String(input?.symbol ?? "").toUpperCase(),
-    body: String(input?.body ?? "").trim().slice(0, 280),
+    body: String(input?.body ?? "")
+      .trim()
+      .slice(0, 280),
   }))
   .handler(async ({ context, data }) => {
     if (!findInst(data.symbol)) throw new Error("Choose a symbol");
     if (data.body.length < 2) throw new Error("Write a short idea");
     const sql = await getSql();
-    const users = await sql<{ name: string }>`select name from "user" where id = ${context.userId} limit 1`;
+    const users = await sql<{
+      name: string;
+    }>`select name from "user" where id = ${context.userId} limit 1`;
     const author = (users[0]?.name || "Trader").slice(0, 40);
     await sql`
       insert into ideas (user_id, author, symbol, body) values (${context.userId}, ${author}, ${data.symbol}, ${data.body})
@@ -216,7 +225,9 @@ export const toggleLike = createServerFn({ method: "POST" })
   .validator((id: number) => Number(id))
   .handler(async ({ context, data }) => {
     const sql = await getSql();
-    const owned = await sql<{ id: number }>`select id from ideas where id = ${data} limit 1`;
+    const owned = await sql<{
+      id: number;
+    }>`select id from ideas where id = ${data} limit 1`;
     if (!owned.length) throw new Error("That idea is gone");
     const existing = await sql<{ idea_id: number }>`
       select idea_id from idea_likes where idea_id = ${data} and user_id = ${context.userId} limit 1
@@ -224,7 +235,7 @@ export const toggleLike = createServerFn({ method: "POST" })
     if (existing.length) {
       await sql`delete from idea_likes where idea_id = ${data} and user_id = ${context.userId}`;
     } else {
-      await sql`insert into idea_likes (idea_id, user_id) values (${data}, ${context.userId})`;
+      await sql`insert into idea_likes (idea_id, user_id) values (${data}, ${context.userId}) on conflict do nothing`;
     }
     return { ok: true };
   });
@@ -233,14 +244,20 @@ export const addComment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { id: number; body: string }) => ({
     id: Number(input?.id),
-    body: String(input?.body ?? "").trim().slice(0, 280),
+    body: String(input?.body ?? "")
+      .trim()
+      .slice(0, 280),
   }))
   .handler(async ({ context, data }) => {
     if (!data.body) throw new Error("Write a comment");
     const sql = await getSql();
-    const idea = await sql<{ id: number }>`select id from ideas where id = ${data.id} limit 1`;
+    const idea = await sql<{
+      id: number;
+    }>`select id from ideas where id = ${data.id} limit 1`;
     if (!idea.length) throw new Error("That idea is gone");
-    const users = await sql<{ name: string }>`select name from "user" where id = ${context.userId} limit 1`;
+    const users = await sql<{
+      name: string;
+    }>`select name from "user" where id = ${context.userId} limit 1`;
     const author = (users[0]?.name || "Trader").slice(0, 40);
     await sql`
       insert into idea_comments (idea_id, user_id, author, body)
@@ -254,22 +271,36 @@ export const listComments = createServerFn({ method: "POST" })
   .validator((id: number) => Number(id))
   .handler(async ({ data }) => {
     const sql = await getSql();
-    const rows = await sql<{ id: number; author: string; body: string; created_at: unknown }>`
+    const rows = await sql<{
+      id: number;
+      author: string;
+      body: string;
+      created_at: unknown;
+    }>`
       select id, author, body, created_at from idea_comments where idea_id = ${data} order by id
     `;
-    return rows.map((row) => ({ id: row.id, author: row.author, body: row.body, createdAt: stamp(row.created_at) }));
+    return rows.map((row) => ({
+      id: row.id,
+      author: row.author,
+      body: row.body,
+      createdAt: stamp(row.created_at),
+    }));
   });
 
 export const reportIdea = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { id: number; reason: string }) => ({
     id: Number(input?.id),
-    reason: String(input?.reason ?? "").trim().slice(0, 200),
+    reason: String(input?.reason ?? "")
+      .trim()
+      .slice(0, 200),
   }))
   .handler(async ({ context, data }) => {
     if (data.reason.length < 2) throw new Error("Add a short reason");
     const sql = await getSql();
-    const idea = await sql<{ id: number }>`select id from ideas where id = ${data.id} limit 1`;
+    const idea = await sql<{
+      id: number;
+    }>`select id from ideas where id = ${data.id} limit 1`;
     if (!idea.length) throw new Error("That idea is gone");
     await sql`
       insert into idea_reports (idea_id, user_id, reason) values (${data.id}, ${context.userId}, ${data.reason})
@@ -281,7 +312,12 @@ export const listAlerts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const sql = await getSql();
-    const rows = await sql<{ id: number; symbol: string; target: string; direction: string }>`
+    const rows = await sql<{
+      id: number;
+      symbol: string;
+      target: string;
+      direction: string;
+    }>`
       select id, symbol, target::text as target, direction from alerts
       where user_id = ${context.userId} order by id desc
     `;
@@ -290,14 +326,17 @@ export const listAlerts = createServerFn({ method: "GET" })
 
 export const addAlert = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { symbol: string; target: number; direction: string }) => ({
-    symbol: String(input?.symbol ?? "").toUpperCase(),
-    target: Number(input?.target),
-    direction: input?.direction === "below" ? "below" : "above",
-  }))
+  .validator(
+    (input: { symbol: string; target: number; direction: string }) => ({
+      symbol: String(input?.symbol ?? "").toUpperCase(),
+      target: Number(input?.target),
+      direction: input?.direction === "below" ? "below" : "above",
+    }),
+  )
   .handler(async ({ context, data }) => {
     if (!findInst(data.symbol)) throw new Error("Choose a symbol");
-    if (!Number.isFinite(data.target) || data.target <= 0) throw new Error("Enter a price");
+    if (!Number.isFinite(data.target) || data.target <= 0)
+      throw new Error("Enter a price");
     const sql = await getSql();
     await sql`
       insert into alerts (user_id, symbol, target, direction)
@@ -319,18 +358,30 @@ export const listJournal = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const sql = await getSql();
-    const rows = await sql<{ id: number; symbol: string; note: string; created_at: unknown }>`
+    const rows = await sql<{
+      id: number;
+      symbol: string;
+      note: string;
+      created_at: unknown;
+    }>`
       select id, symbol, note, created_at from journal
       where user_id = ${context.userId} order by id desc limit 50
     `;
-    return rows.map((row) => ({ id: row.id, symbol: row.symbol, note: row.note, createdAt: stamp(row.created_at) }));
+    return rows.map((row) => ({
+      id: row.id,
+      symbol: row.symbol,
+      note: row.note,
+      createdAt: stamp(row.created_at),
+    }));
   });
 
 export const addJournal = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { symbol: string; note: string }) => ({
     symbol: String(input?.symbol ?? "").toUpperCase(),
-    note: String(input?.note ?? "").trim().slice(0, 500),
+    note: String(input?.note ?? "")
+      .trim()
+      .slice(0, 500),
   }))
   .handler(async ({ context, data }) => {
     if (!findInst(data.symbol)) throw new Error("Choose a symbol");
