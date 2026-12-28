@@ -12,6 +12,7 @@ export type Quote = {
   title: string;
   price: number | null;
   changePct: number | null;
+  closes?: number[];
 };
 
 export type Bar = { time: number; open: number; high: number; low: number; close: number; volume: number };
@@ -99,7 +100,7 @@ async function oneQuote(inst: (typeof UNIVERSE)[number]): Promise<Quote> {
   try {
     const body = await yahoo(inst.yahoo, "1d", "5d");
     const { price, changePct } = readQuote(body);
-    return { ...inst, price, changePct };
+    return { ...inst, price, changePct, closes: readBars(body).map(bar => bar.close).slice(-5) };
   } catch {
     return { ...inst, price: null, changePct: null };
   }

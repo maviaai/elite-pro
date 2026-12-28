@@ -186,3 +186,25 @@ html[data-theme="dark"] {
   background: var(--ep-surface);
   box-shadow: 0 20px 50px var(--ep-shadow);
 }
+
+.market-tile {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--ep-accent) 5%, var(--ep-surface)),var(--ep-surface) 65%);
+}
+.chart-desk > header button, .chart-desk > header a { box-shadow: none; border-radius: 14px; }
+.chart-desk > header { padding-top: 8px; }
+.chart-desk > header button:first-child { background: var(--ep-surface); }
+@media (prefers-reduced-motion: no-preference) {
+  .market-tile, button, nav a { transition: background-color 150ms, border-color 150ms, transform 150ms, color 150ms; }
+  button:active:not(:disabled), .market-tile:active { transform: scale(.975); }
+  .chart-sheet { animation: sheet-open 180ms ease-out; }
+  @media (hover:hover) {
+    .market-tile:hover { transform: translateY(-3px); }
+  }
+}
+@keyframes sheet-open { from { transform:translateY(18px); opacity:0; } }
+@media (max-height: 530px) {
+  .chart-desk > header { padding-top: 2px; }
+  .chart-desk > header :is(button,a) { height: 32px; }
+  .chart-desk > div { padding-block: 1px; }
+  .chart-desk > p { display:none; }
+}

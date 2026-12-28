@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useId, useRef } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -35,6 +35,8 @@ function HomePage() {
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [pending, setPending] = useState(false);
+  const refreshing = useRef(false);
+  const [sort, setSort] = useState("saved");
   const [query, setQuery] = useState("");
 
   const reload = useCallback(async () => {
@@ -51,6 +53,8 @@ function HomePage() {
     }
   }, []);
   const pull = useCallback(async () => {
+    if (refreshing.current || document.hidden) return;
+    refreshing.current = true;
     setLoadingQuotes(true);
     try {
       const quotes = await getQuotes();
@@ -64,6 +68,7 @@ function HomePage() {
     } catch {
       setQuoteError("Market data could not be refreshed.");
     } finally {
+      refreshing.current = false;
       setLoadingQuotes(false);
     }
   }, []);
@@ -71,7 +76,9 @@ function HomePage() {
     void pull();
     void reload();
     const timer = window.setInterval(() => void pull(), 30_000);
-    return () => window.clearInterval(timer);
+    const refresh = () => void pull();
+    document.addEventListener("visibilitychange", refresh);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [pull, reload]);
 
   const names = useMemo(
@@ -89,6 +96,14 @@ function HomePage() {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
+
+  if (sort !== "saved") visible.sort((a,b) => {
+    if (sort === "name") return a.symbol.localeCompare(b.symbol);
+    const left = bySymbol.get(a.symbol)?.changePct;
+    const right = bySymbol.get(b.symbol)?.changePct;
+    if (left == null || right == null) return Number(left == null) - Number(right == null);
+    return sort === "fall" ? left - right : right - left;
+  });
 
   async function onAdd() {
     if (pending) return;
@@ -167,7 +182,7 @@ function HomePage() {
                 key={inst.symbol}
                 to="/chart"
                 search={{ symbol: inst.symbol }}
-                className="rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-accent sm:p-5"
+                className="market-tile min-w-0 rounded-2xl border border-line bg-surface p-3 hover:border-accent sm:p-5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -195,6 +210,7 @@ function HomePage() {
                   {fmtPct(change ?? null)}
                   {row?.price == null && rows !== null ? " · Unavailable" : ""}
                 </div>
+                <Trend closes={row?.closes ?? []} />
               </Link>
             );
           })}
@@ -255,6 +271,10 @@ function HomePage() {
                 placeholder="Search watchlist"
                 className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
               />
+              <select aria-label="Sort watchlist" value={sort} onChange={event=>setSort(event.target.value)} className="max-w-[45%] border-l border-line bg-bg pl-2 text-xs text-muted">
+                <option value="saved">Saved order</option><option value="name">Symbol A–Z</option>
+                <option value="rise">Top gainers</option><option value="fall">Top losers</option>
+              </select>
             </div>
             {adding && (
               <form
@@ -431,4 +451,21 @@ function HomePage() {
       </div>
     </main>
   );
+}
+
+function Trend({ closes }: { closes: number[] }) {
+  const id = useId();
+  if (closes.length < 2) return null;
+  const low = Math.min(...closes), range = Math.max(...closes) - low;
+  const points = closes.map((v,i) => [i*160/(closes.length-1), range ? 32-(v-low)*28/range : 18]);
+  const path = points.map(([x,y],i)=> (i ? "L" : "M") + x + " " + y).join(" ");
+  const delta = closes.at(-1)! - closes[0];
+  return <svg viewBox="-3 0 166 40" preserveAspectRatio="none" role="img"
+    aria-label={`Last ${closes.length} daily closes, ${closes.map(fmtPx).join(", ")}`}
+    className={`mt-3 h-10 w-full ${delta === 0 ? "text-muted" : delta > 0 ? "text-up" : "text-down"}`}>
+    <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".22"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
+    <path d={path+" L160 40 H0 Z"} fill={`url(#${id})`}/>
+    <path d={path} stroke="currentColor" fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>
+    <circle cx="160" cy={points.at(-1)![1]} r="2.6" fill="currentColor"/>
+  </svg>;
 }

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X, Radio, RefreshCw, ArrowRight } from "lucide-react";
+import { ChevronDown, Ellipsis, Pencil, Search, Trash2, X, Radio, RefreshCw, ArrowRight, Maximize2, Minimize2, ChartSpline } from "lucide-react";
 import type { Bar } from "@/lib/market";
 import { useMarketChart, type ChartStatus } from "@/lib/use-market-chart";
 import { findFrame, findInst, framesFor, UNIVERSE, type Frame } from "@/lib/universe";
@@ -13,7 +13,7 @@ import {
   candleCloseMs,
   fmtRemain,
   type Drawing,
-  type DrawKind,
+
   type IndicatorId,
   type IndicatorSettings,
 } from "@/lib/chart-math";
@@ -69,6 +69,8 @@ function readDrawings(symbol: string): Drawing[] {
     return [];
   }
 }
+
+const feedClock = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
 function ChartPage() {
   const { symbol } = Route.useSearch();
@@ -145,13 +147,25 @@ function ChartPage() {
     });
   }, []);
 
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (sheet) setSheet(null);
+      else if (spacingOpen) setSpacingOpen(false);
+      else if (tool !== "cursor") setTool("cursor");
+      else setFocus(false);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [sheet, spacingOpen, tool]);
   const frames = framesFor(inst.group);
   const activeFrame = findFrame(effectiveFrame);
   const last = bars[bars.length - 1];
   const up = (changePct ?? 0) >= 0;
   const remain = last && status === "live" && source === "binance" ? Math.max(0, candleCloseMs(last.time, activeFrame.id, activeFrame.seconds) - now) : 0;
   const title = inst.symbol === "XAUUSD" && source === "yahoo" ? "Gold futures (GC=F)" : inst.title;
-  const feedTime = asOf ? new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(asOf) : null;
+  const feedTime = asOf ? feedClock.format(asOf) : null;
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return UNIVERSE;
@@ -174,12 +188,15 @@ function ChartPage() {
   };
 
   return (
-    <main className="flex h-full min-h-0 flex-col bg-bg">
+    <main className={`chart-desk flex min-h-0 flex-col bg-bg ${focus ? "fixed inset-0 z-50 h-dvh pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "relative h-full"}`}>
       <header className="flex items-center gap-2 px-3 pt-3">
         <button type="button" onClick={() => setSheet("symbol")} className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-bg px-1.5 pr-3 shadow-[var(--shadow-dock)]">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-field text-xs font-bold text-accent">{inst.badge}</span>
           <span className="truncate text-sm font-semibold">{title}</span>
           <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted" />
+        </button>
+        <button type="button" aria-label={focus ? "Exit focus mode" : "Enter focus mode"} onClick={() => setFocus(v => !v)} className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-surface">
+          {focus ? <Minimize2 className="size-4"/> : <Maximize2 className="size-4"/>}
         </button>
         <button type="button" aria-label="Chart settings" onClick={() => setSheet("more")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-bg shadow-[var(--shadow-dock)]">
           <Ellipsis className="h-5 w-5" />
@@ -209,8 +226,13 @@ function ChartPage() {
           <ChevronDown className="h-3.5 w-3.5 text-muted" />
           {spacing}
         </button>
-        <button type="button" onClick={() => chartRef.current?.follow()} disabled={!bars.length} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg border border-line bg-bg px-2 text-xs font-medium disabled:opacity-40"><Radio className="size-3.5" />Latest <ArrowRight className="size-3" /></button>
-        <button type="button" aria-label="Reconnect price feed" title="Reconnect price feed" onClick={retry} className="grid size-8 place-items-center rounded-lg border border-line bg-bg"><RefreshCw className="size-3.5" /></button>
+        <div className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Quick timeframes">
+          {frames.filter(f => ["1s","1m","5m","15m","1h","4h","1D",effectiveFrame].includes(f.id)).map(f =>
+            <button type="button" key={f.id} aria-pressed={f.id === effectiveFrame} onClick={() => pickFrame(f)}
+              className="h-9 shrink-0 rounded-lg px-2 text-xs font-medium text-muted aria-pressed:bg-accent-soft aria-pressed:text-accent">{f.label}</button>)}
+        </div>
+        <button type="button" onClick={() => chartRef.current?.follow()} disabled={!bars.length} className="ml-auto flex shrink-0 h-8 items-center gap-1.5 rounded-lg border border-line bg-bg px-2 text-xs font-medium disabled:opacity-40"><Radio className="size-3.5" />Latest <ArrowRight className="size-3" /></button>
+        <button type="button" aria-label="Reconnect price feed" title="Reconnect price feed" onClick={retry} className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-bg"><RefreshCw className="size-3.5" /></button>
         {spacingOpen && (
           <div className="absolute left-4 top-9 z-20 flex gap-1 rounded-xl border border-line bg-bg p-1 shadow-[var(--shadow-dock)]">
             {[4, 6, 8, 12].map((item) => (
@@ -253,23 +275,9 @@ function ChartPage() {
             onHover={onHover}
           />
         )}
-        <div className="pointer-events-none absolute left-3 top-3 z-10">
-          <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-line bg-bg/95 px-1 py-1 shadow-[var(--shadow-dock)] backdrop-blur">
-            <span className="grid h-8 w-5 place-items-center text-faint" aria-hidden><DrawGlyph kind="grip" /></span>
-            <ToolIcon label="Rectangle" on={tool === "rect"} click={() => setTool(tool === "rect" ? "cursor" : "rect")}><DrawGlyph kind="rect" /></ToolIcon>
-            <ToolIcon label="Horizontal line" on={tool === "hline"} click={() => setTool(tool === "hline" ? "cursor" : "hline")}><DrawGlyph kind="hline" /></ToolIcon>
-            <ToolIcon label="Measure" on={tool === "measure"} click={() => setTool(tool === "measure" ? "cursor" : "measure")}><DrawGlyph kind="measure" /></ToolIcon>
-            <ToolIcon label="Parallel channel" on={tool === "channel"} click={() => setTool(tool === "channel" ? "cursor" : "channel")}><DrawGlyph kind="channel" /></ToolIcon>
-            <ToolIcon label="Trend line" on={tool === "trend"} click={() => setTool(tool === "trend" ? "cursor" : "trend")}><DrawGlyph kind="trend" /></ToolIcon>
-            <ToolIcon label="Ray" on={tool === "ray"} click={() => setTool(tool === "ray" ? "cursor" : "ray")}><DrawGlyph kind="ray" /></ToolIcon>
-          </div>
-        </div>
-        <div className="absolute inset-x-3 bottom-8 z-10 flex items-center justify-between gap-2">
-          <div className="flex h-12 min-w-0 items-center gap-1 rounded-full border border-line bg-bg pl-1 pr-2 shadow-[var(--shadow-dock)]">
-            <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold tracking-tight text-ink">
-              TP
-              <span className="absolute -right-0.5 -top-0.5 grid h-3 w-3 place-items-center rounded-full bg-ink text-[8px] leading-none text-accent">+</span>
-            </span>
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-1 border-t border-line bg-surface px-2 py-1">
+          <div className="flex min-w-0 items-center gap-1">
             <button type="button" onClick={() => setSheet("symbol")} className="flex h-10 items-center gap-1 px-1 text-sm font-semibold">
               {inst.symbol}
               <ChevronDown className="h-3.5 w-3.5 text-muted" />
@@ -280,16 +288,16 @@ function ChartPage() {
               <ChevronDown className="h-3.5 w-3.5 text-muted" />
             </button>
           </div>
-          <div className="flex h-12 items-center gap-1 rounded-full border border-line bg-bg px-2 shadow-[var(--shadow-dock)]">
+          {tool !== "cursor" && <button type="button" className="truncate rounded-lg bg-accent-soft p-2 text-xs text-accent" onClick={() => setTool("cursor")}>Pan</button>}
+          <div className="flex shrink-0 items-center gap-1">
             <Round label="Drawing tools" on={tool !== "cursor"} click={() => setSheet("draw")}><Pencil className="h-5 w-5" /></Round>
-            <Round label="Indicators" on={indicators.length > 0} click={() => setSheet("ind")}><DrawGlyph kind="indicator" /></Round>
+            <Round label="Indicators" on={indicators.length > 0} click={() => setSheet("ind")}><ChartSpline className="size-5" /></Round>
             <Round label="More chart settings" on={sheet === "more"} click={() => setSheet("more")}><Ellipsis className="h-5 w-5" /></Round>
           </div>
-        </div>
       </div>
       {sheet && (
         <div className="absolute inset-0 z-20 flex flex-col justify-end bg-ink/40" onClick={() => setSheet(null)}>
-          <section role="dialog" aria-label="Chart tools" className="max-h-[78%] overflow-y-auto rounded-t-3xl bg-bg px-4 pb-6 pt-3" onClick={(event) => event.stopPropagation()}>
+          <section role="dialog" aria-label="Chart tools" className="chart-sheet mx-auto w-full max-w-xl max-h-[88%] overflow-y-auto rounded-t-3xl bg-bg px-4 pb-6 pt-3" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             {sheet === "symbol" && (
               <>
@@ -440,69 +448,6 @@ function quotePx(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
   const digits = Math.abs(value) >= 100 ? 3 : Math.abs(value) >= 1 ? 4 : 5;
   return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
-function DrawGlyph({ kind }: { kind: "grip" | "rect" | "hline" | "measure" | "channel" | "trend" | "ray" | "indicator" }) {
-  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
-      {kind === "grip" && (
-        <g fill="currentColor" stroke="none">
-          {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.3" />))}
-        </g>
-      )}
-      {kind === "rect" && (
-        <>
-          <rect x="6" y="6" width="12" height="12" rx="1.5" {...common} />
-          {[[6, 6], [18, 6], [6, 18], [18, 18]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" fill="currentColor" stroke="none" />)}
-        </>
-      )}
-      {kind === "hline" && (
-        <>
-          <path d="M5 12h14" {...common} />
-          <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
-          <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
-        </>
-      )}
-      {kind === "measure" && (
-        <>
-          <path d="M6 17 L17 6" {...common} />
-          <path d="M6 17v-4M6 17h4M17 6v4M17 6h-4" {...common} />
-        </>
-      )}
-      {kind === "channel" && (
-        <>
-          <path d="M4 8h16M4 12h16M4 16h16" {...common} />
-          <circle cx="4" cy="8" r="1.3" fill="currentColor" stroke="none" />
-          <circle cx="20" cy="8" r="1.3" fill="currentColor" stroke="none" />
-          <circle cx="4" cy="16" r="1.3" fill="currentColor" stroke="none" />
-          <circle cx="20" cy="16" r="1.3" fill="currentColor" stroke="none" />
-        </>
-      )}
-      {kind === "trend" && (
-        <>
-          <path d="M5 17 L19 7" {...common} />
-          <circle cx="5" cy="17" r="1.7" fill="currentColor" stroke="none" />
-          <circle cx="19" cy="7" r="1.7" fill="currentColor" stroke="none" />
-        </>
-      )}
-      {kind === "ray" && (
-        <>
-          <path d="M6 16 L18 8" {...common} />
-          <circle cx="6" cy="16" r="1.7" fill="currentColor" stroke="none" />
-        </>
-      )}
-      {kind === "indicator" && <path d="M4 16l4-5 3 3 4-6 5 4" {...common} />}
-    </svg>
-  );
-}
-
-function ToolIcon({ children, label, on, click }: { children: ReactNode; label: string; on: boolean; click: () => void }) {
-  return (
-    <button type="button" aria-label={label} aria-pressed={on} onClick={click} className={`grid h-9 w-9 place-items-center rounded-xl ${on ? "bg-accent-soft text-accent" : "text-fg"}`}>
-      {children}
-    </button>
-  );
 }
 
 function Round({ children, label, on, click }: { children: ReactNode; label: string; on: boolean; click: () => void }) {

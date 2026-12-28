@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { binanceCandles } from "@/lib/binance-public";
 import {
   LiveCandles,
+  applyFrame,
   mergeHistory,
   streamIsFresh,
   STREAM_STALE_MS,
@@ -86,7 +87,7 @@ export function useMarketChart(symbol: string, frame: string) {
       if (abort.signal.aborted || !dirty.size) return;
       const streamed = [...dirty.values()];
       dirty.clear();
-      const bars = mergeHistory(
+      const bars = applyFrame(
         current.source === "binance" ? current.bars : [],
         streamed,
       );

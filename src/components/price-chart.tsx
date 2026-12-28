@@ -253,12 +253,12 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
           : { time: asTime(bar.time), open: bar.open, high: bar.high, low: bar.low, close: bar.close };
 
       const paint = (next: Bar[]) => {
-        byTime.clear();
-        for (const bar of next) byTime.set(bar.time, bar);
+
         barsRef.current = next;
         if (!next.length) {
           (main as unknown as Series).setData([]);
           for (const extra of extras) extra.series.setData([]);
+          byTime.clear();
           previousBars = [];
           fitted = "";
           redrawRef.current();
@@ -270,15 +270,23 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         // full refresh, so reconnect backfill cannot leave stale candles.
         const samePrefix = previousBars.length > 0 &&
           (next.length === previousBars.length || next.length === previousBars.length + 1) &&
-          previousBars.slice(0, -1).every((bar, i) => bar === next[i] ||
+          previousBars.every((bar, i) => i === previousBars.length - 1 || bar === next[i] ||
             (bar.time === next[i]?.time && bar.open === next[i]?.open && bar.high === next[i]?.high &&
              bar.low === next[i]?.low && bar.close === next[i]?.close && bar.volume === next[i]?.volume));
         const oldLast = previousBars.at(-1);
         const incremental = samePrefix && oldLast?.time === next[previousBars.length - 1]?.time && fitted === propsRef.current.resetKey;
+        if (incremental) {
+          byTime.set(last.time, last);
+          const prior = next[previousBars.length - 1];
+          byTime.set(prior.time, prior);
+        } else {
+          byTime.clear();
+          for (const bar of next) byTime.set(bar.time, bar);
+        }
         const mainSeries = main as unknown as Series;
         if (incremental) {
           try {
-            mainSeries.update(mainPoint(next[previousBars.length - 1]));
+            if (oldLast !== next[previousBars.length - 1]) mainSeries.update(mainPoint(next[previousBars.length - 1]));
             if (next.length > previousBars.length) mainSeries.update(mainPoint(last));
           } catch { mainSeries.setData(next.map(mainPoint)); }
         } else mainSeries.setData(next.map(mainPoint));
@@ -321,12 +329,16 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
           return;
         }
         tag.style.opacity = "1";
-        tag.style.top = `${y}px`;
+        tag.style.transform = `translate3d(0, ${y}px, 0) translateY(-50%)`;
       };
+      let overlayUsed = false;
       const redraw = () => {
         const surface = canvasRef.current;
         const api = apiRef.current;
         if (!surface || !api) return;
+        const needsOverlay = propsRef.current.showDrawings && (propsRef.current.drawings.length > 0 || draftRef.current.length > 0);
+        if (!needsOverlay && !overlayUsed) { placeTag(); return; }
+        overlayUsed = needsOverlay;
         const width = surface.clientWidth;
         const height = surface.clientHeight;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -349,17 +361,26 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         for (const drawing of list) paintDrawing(ctx, api, drawing, drawing.id === propsRef.current.selectedId || drawing.id === "draft", colors, width, height, propsRef.current.frameSeconds);
         placeTag();
       };
-      redrawRef.current = redraw;
-      chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
+      let overlayFrame = 0;
+      const scheduleRedraw = () => {
+        if (!overlayFrame) overlayFrame = requestAnimationFrame(() => {
+          overlayFrame = 0;
+          if (!dead) redraw();
+        });
+      };
+      redrawRef.current = scheduleRedraw;
+      chart.timeScale().subscribeVisibleLogicalRangeChange(scheduleRedraw);
       chart.subscribeCrosshairMove((param) => {
         const time = param.time;
         propsRef.current.onHover(typeof time === "number" ? byTime.get(time) ?? null : null);
       });
-      const observer = new ResizeObserver(() => redraw());
+      const observer = new ResizeObserver(scheduleRedraw);
       observer.observe(node);
       paint(barsRef.current);
       teardown = () => {
         observer.disconnect();
+        cancelAnimationFrame(overlayFrame);
+        redrawRef.current = () => {};
         chart.remove();
         apiRef.current = null;
         paintRef.current = null;
@@ -477,7 +498,7 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
       />
       <div
         ref={labelRef}
-        className="pointer-events-none absolute right-1 z-10 -translate-y-1/2 rounded-md bg-ink px-2 py-1 text-right text-[11px] font-semibold leading-tight text-bg tabular-nums"
+        className="pointer-events-none absolute top-0 right-1 z-10 rounded-md bg-ink px-2 py-1 text-right text-[11px] font-semibold leading-tight text-bg tabular-nums"
         style={{ opacity: 0 }}
       >
         <div>{props.priceText}</div>
