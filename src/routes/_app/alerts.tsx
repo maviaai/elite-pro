@@ -10,10 +10,11 @@ export const Route = createFileRoute("/_app/alerts")({ component: AlertsPage });
 
 function AlertsPage() {
   const [rows, setRows] = useState<
-    { id: number; symbol: string; target: number; direction: string }[]
+    { id: number; symbol: string; target: number; direction: string;metric:string }[]
   >([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [symbol, setSymbol] = useState("XAUUSD");
+  const [metric,setMetric]=useState("price");
   const [target, setTarget] = useState("");
   const [direction, setDirection] = useState("above");
   const [error, setError] = useState<string | null>(null);
@@ -26,17 +27,17 @@ function AlertsPage() {
     reload().catch((err: unknown) =>
       setError(err instanceof Error ? err.message : "Could not load alerts"),
     );
-    getQuotes()
+    const refresh=()=>getQuotes()
       .then(setQuotes)
       .catch(() => setQuotes([]));
+    void refresh();const id=setInterval(refresh,30000);return ()=>clearInterval(id)
   }, []);
 
   return (
     <main className="rise px-5 pt-8">
-      <PageTitle>Price alerts</PageTitle>
+      <PageTitle>Market alerts</PageTitle>
       <p className="mt-2 text-sm text-muted">
-        Targets are checked against the latest retrieved quote while this page
-        is open. Push notifications are not enabled.
+        Checks delayed snapshots every 30 seconds while open. Gold uses futures. Background notifications are unavailable.
       </p>
       <div className="mt-5 space-y-2">
         <select
@@ -58,10 +59,11 @@ function AlertsPage() {
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select>
+        <select aria-label="Alert metric" className={fieldClass} value={metric} onChange={e=>setMetric(e.target.value)}><option value="price">Price</option><option value="rsi">Daily RSI (14)</option></select>
         <input
           className={fieldClass}
           inputMode="decimal"
-          placeholder="Price"
+          placeholder={metric==="price"?"Price":"RSI threshold"}
           value={target}
           onChange={(e) => setTarget(e.target.value)}
         />
@@ -70,8 +72,8 @@ function AlertsPage() {
           type="button"
           className="h-12 w-full rounded-2xl bg-accent text-sm font-medium text-bg"
           onClick={() => {
-            void addAlert({
-              data: { symbol, target: Number(target), direction },
+            setError(null);void addAlert({
+              data: { symbol,metric, target: Number(target), direction },
             })
               .then(() => {
                 setTarget("");
@@ -88,7 +90,7 @@ function AlertsPage() {
       <div className="mt-6">
         {rows.map((row) => {
           const price =
-            quotes.find((quote) => quote.symbol === row.symbol)?.price ?? null;
+            quotes.find((quote) => quote.symbol === row.symbol)?.[row.metric==="rsi"?"rsi":"price"] ?? null;
           const hit =
             price != null &&
             (row.direction === "above"
@@ -101,9 +103,9 @@ function AlertsPage() {
             >
               <span>
                 <span className="font-semibold">{row.symbol}</span>{" "}
-                {row.direction} {fmtPx(row.target)}
+                {row.metric==="rsi"?"RSI":"Price"} {row.direction} {fmtPx(row.target)}
                 <span className="mt-1 block text-muted">
-                  {hit
+                  {price==null?"Unavailable":hit
                     ? "Triggered on the latest print"
                     : `Last print ${fmtPx(price)}`}
                 </span>

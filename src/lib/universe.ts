@@ -11,7 +11,7 @@ export type Inst = {
 };
 
 export const UNIVERSE: Inst[] = [
-  { symbol: "XAUUSD", name: "Gold", group: "Metals", yahoo: "GC=F", badge: "Au", tone: "gold", title: "Gold Spot / U.S. Dollar" },
+  { symbol: "XAUUSD", name: "Gold futures (GC=F)", group: "Metals", yahoo: "GC=F", badge: "Au", tone: "gold", title: "Gold futures · GC=F" },
   { symbol: "SPX", name: "S&P 500", group: "Indices", yahoo: "^GSPC", badge: "500", tone: "red", title: "S&P 500" },
   { symbol: "NDQ", name: "US 100", group: "Indices", yahoo: "^NDX", badge: "100", tone: "teal", title: "Nasdaq 100" },
   { symbol: "DXY", name: "Dollar Index", group: "Indices", yahoo: "DX-Y.NYB", badge: "S", tone: "green", title: "US Dollar Index" },

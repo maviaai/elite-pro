@@ -12,7 +12,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { addWatch, listWatch, removeWatch } from "@/lib/account";
+import { reorderWatch,addWatch, listWatch, removeWatch } from "@/lib/account";
 import { getQuotes, type Quote } from "@/lib/market";
 import { EXPLORE_CARDS, UNIVERSE } from "@/lib/universe";
 import { fmtPct, fmtPx } from "@/lib/format";
@@ -36,6 +36,7 @@ function HomePage() {
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [pending, setPending] = useState(false);
   const refreshing = useRef(false);
+  const [scan,setScan]=useState("all"),[volume,setVolume]=useState(""),[move,setMove]=useState("");
   const [sort, setSort] = useState("saved");
   const [query, setQuery] = useState("");
 
@@ -95,8 +96,16 @@ function HomePage() {
       `${item.symbol} ${UNIVERSE.find((inst) => inst.symbol === item.symbol)?.name ?? ""}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
-  );
-
+  ).filter(item=>{
+ const q=bySymbol.get(item.symbol)
+ return (!volume||(q?.volume!=null&&q.volume>=Number(volume)))&&(!move||(q?.changePct!=null&&Math.abs(q.changePct)>=Number(move)))&&(scan==="all"||(q?.rsi!=null&&(scan==="low"?q.rsi<=30:q.rsi>=70)))
+ });
+ async function lift(index:number){
+ const ids=visible.map(v=>v.id)
+ ;[ids[index],ids[index-1]]=[ids[index-1],ids[index]]
+ setPending(true)
+ try{await reorderWatch({data:{list,ids}});await reload()}catch{setWatchError("Could not save order.")}finally{setPending(false)}
+ }
   if (sort !== "saved") visible.sort((a,b) => {
     if (sort === "name") return a.symbol.localeCompare(b.symbol);
     const left = bySymbol.get(a.symbol)?.changePct;
@@ -276,6 +285,11 @@ function HomePage() {
                 <option value="rise">Top gainers</option><option value="fall">Top losers</option>
               </select>
             </div>
+            <details className="rounded-xl bg-field p-3 text-sm"><summary className="cursor-pointer font-medium">Scan list · {visible.length} matches</summary>
+ <div className="mt-3 grid gap-2"><label>Minimum absolute daily move (%)<input type="number" min="0" className={fieldClass} value={move} onChange={e=>setMove(e.target.value)}/></label>
+ <label>Minimum daily volume<input type="number" min="0" className={fieldClass} value={volume} onChange={e=>setVolume(e.target.value)}/></label>
+ <select aria-label="Daily RSI" className={fieldClass} value={scan} onChange={e=>setScan(e.target.value)}><option value="all">Any RSI</option><option value="low">RSI (14) ≤ 30</option><option value="high">RSI (14) ≥ 70</option></select>
+ <button onClick={()=>{setMove("");setVolume("");setScan("all")}}>Clear filters</button></div></details>
             {adding && (
               <form
                 onSubmit={(event) => {
@@ -356,7 +370,7 @@ function HomePage() {
           ) : !visible.length && !watchError ? (
             <div className="p-8 text-center">
               <p className="font-medium">
-                {query ? "No matching instruments" : "Your watchlist is empty"}
+                {query||volume||move||scan!=="all" ? "No matching instruments" : "Your watchlist is empty"}
               </p>
               <p className="mt-1 text-sm text-muted">
                 {query
@@ -365,7 +379,7 @@ function HomePage() {
               </p>
             </div>
           ) : (
-            visible.map((item) => {
+            visible.map((item,index) => {
               const quote = bySymbol.get(item.symbol);
               const inst = UNIVERSE.find((i) => i.symbol === item.symbol);
               return (
@@ -401,6 +415,8 @@ function HomePage() {
                       {fmtPct(quote?.changePct ?? null)}
                     </span>
                   </span>
+                  <div className="flex flex-col">
+ {index>0&&sort==="saved"&&!query&&!volume&&!move&&scan==="all"&&<button disabled={pending} className="size-9 rounded-full bg-field" aria-label={`Move ${item.symbol} up`} onClick={()=>void lift(index)}>↑</button>}
                   <button
                     type="button"
                     disabled={pending}
@@ -409,7 +425,7 @@ function HomePage() {
                     className="grid size-8 place-items-center rounded-lg text-muted hover:bg-field hover:text-down"
                   >
                     <X className="size-4" />
-                  </button>
+                  </button></div>
                 </div>
               );
             })

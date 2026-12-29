@@ -116,7 +116,7 @@ export const listWatch = createServerFn({ method: "GET" })
     return sql<{ id: number; list_name: string; symbol: string }>`
       select id, list_name, symbol from watch_items
       where user_id = ${context.userId}
-      order by list_name, id
+      order by list_name, rank_index nulls last, id
     `;
   });
 
@@ -316,9 +316,9 @@ export const listAlerts = createServerFn({ method: "GET" })
       id: number;
       symbol: string;
       target: string;
-      direction: string;
+      direction: string;metric:string;
     }>`
-      select id, symbol, target::text as target, direction from alerts
+      select id, symbol, target::text as target, direction,metric from alerts
       where user_id = ${context.userId} order by id desc
     `;
     return rows.map((row) => ({ ...row, target: Number(row.target) }));
@@ -327,20 +327,22 @@ export const listAlerts = createServerFn({ method: "GET" })
 export const addAlert = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(
-    (input: { symbol: string; target: number; direction: string }) => ({
+    (input: { symbol: string; target: number; direction: string;metric?:string }) => ({
       symbol: String(input?.symbol ?? "").toUpperCase(),
       target: Number(input?.target),
+      metric: input?.metric==="rsi"?"rsi":"price",
       direction: input?.direction === "below" ? "below" : "above",
     }),
   )
   .handler(async ({ context, data }) => {
     if (!findInst(data.symbol)) throw new Error("Choose a symbol");
+    if(data.metric==="rsi"&&data.target>100)throw Error("RSI must be at most 100");
     if (!Number.isFinite(data.target) || data.target <= 0)
       throw new Error("Enter a price");
     const sql = await getSql();
     await sql`
-      insert into alerts (user_id, symbol, target, direction)
-      values (${context.userId}, ${data.symbol}, ${data.target}, ${data.direction})
+      insert into alerts (user_id, symbol, target, direction,metric)
+      values (${context.userId}, ${data.symbol}, ${data.target}, ${data.direction},${data.metric})
     `;
     return { ok: true };
   });
@@ -390,3 +392,13 @@ export const addJournal = createServerFn({ method: "POST" })
     await sql`insert into journal (user_id, symbol, note) values (${context.userId}, ${data.symbol}, ${data.note})`;
     return { ok: true };
   });
+
+export const reorderWatch=createServerFn({method:"POST"}).middleware([authMiddleware])
+.validator((input:{ids:number[],list:string})=>{
+ if(!Array.isArray(input.ids)||input.ids.length>100||!input.ids.every(Number.isSafeInteger)||typeof input.list!=="string") throw Error("Invalid list")
+ return input
+}).handler(async({context,data})=>{
+ const sql=await getSql()
+ await sql`update watch_items w set rank_index=s.n::int from jsonb_array_elements_text(${JSON.stringify(data.ids)}::jsonb) with ordinality s(id,n)
+ where w.user_id=${context.userId} and w.list_name=${data.list} and w.id=s.id::bigint`
+})
