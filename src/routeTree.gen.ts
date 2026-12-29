@@ -27,6 +27,7 @@ import { Route as AppPaperRouteImport } from './routes/_app/paper'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppRiskRouteImport } from './routes/_app/risk'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as ApiAlertCheckRouteImport } from './routes/api/alert-check'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AppRoute = AppRouteImport.update({
@@ -118,6 +119,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiAlertCheckRoute = ApiAlertCheckRouteImport.update({
+  id: '/api/alert-check',
+  path: '/api/alert-check',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AppProfileRoute
   '/risk': typeof AppRiskRoute
   '/settings': typeof AppSettingsRoute
+  '/api/alert-check': typeof ApiAlertCheckRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AppProfileRoute
   '/risk': typeof AppRiskRoute
   '/settings': typeof AppSettingsRoute
+  '/api/alert-check': typeof ApiAlertCheckRoute
   '/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/_app/profile': typeof AppProfileRoute
   '/_app/risk': typeof AppRiskRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/api/alert-check': typeof ApiAlertCheckRoute
   '/_app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -206,6 +215,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/risk'
     | '/settings'
+    | '/api/alert-check'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -225,6 +235,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/risk'
     | '/settings'
+    | '/api/alert-check'
     | '/'
     | '/api/auth/$'
   id:
@@ -246,6 +257,7 @@ export interface FileRouteTypes {
     | '/_app/profile'
     | '/_app/risk'
     | '/_app/settings'
+    | '/api/alert-check'
     | '/_app/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -256,6 +268,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PoliciesRoute: typeof PoliciesRoute
   RegisterRoute: typeof RegisterRoute
+  ApiAlertCheckRoute: typeof ApiAlertCheckRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -387,6 +400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/alert-check': {
+      id: '/api/alert-check'
+      path: '/api/alert-check'
+      fullPath: '/api/alert-check'
+      preLoaderRoute: typeof ApiAlertCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -437,6 +457,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PoliciesRoute: PoliciesRoute,
   RegisterRoute: RegisterRoute,
+  ApiAlertCheckRoute: ApiAlertCheckRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

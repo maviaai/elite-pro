@@ -1,3 +1,4 @@
+import {deliveryAvailable} from "./delivery";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -316,9 +317,9 @@ export const listAlerts = createServerFn({ method: "GET" })
       id: number;
       symbol: string;
       target: string;
-      direction: string;metric:string;
+      direction: string;metric:string;delivery:string;
     }>`
-      select id, symbol, target::text as target, direction,metric from alerts
+      select id, symbol, target::text as target, direction,metric,case when emailed_at is not null then 'Sent' when email_enabled then 'Email pending' else '' end as delivery from alerts
       where user_id = ${context.userId} order by id desc
     `;
     return rows.map((row) => ({ ...row, target: Number(row.target) }));
@@ -327,22 +328,23 @@ export const listAlerts = createServerFn({ method: "GET" })
 export const addAlert = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(
-    (input: { symbol: string; target: number; direction: string;metric?:string }) => ({
+    (input: { symbol: string; target: number; direction: string;metric?:string;email?:boolean }) => ({
       symbol: String(input?.symbol ?? "").toUpperCase(),
       target: Number(input?.target),
-      metric: input?.metric==="rsi"?"rsi":"price",
+      email: input?.email===true,metric: input?.metric==="rsi"?"rsi":"price",
       direction: input?.direction === "below" ? "below" : "above",
     }),
   )
   .handler(async ({ context, data }) => {
     if (!findInst(data.symbol)) throw new Error("Choose a symbol");
+    if(data.email&&!await deliveryAvailable())throw Error("Email notifications unavailable");
     if(data.metric==="rsi"&&data.target>100)throw Error("RSI must be at most 100");
     if (!Number.isFinite(data.target) || data.target <= 0)
       throw new Error("Enter a price");
     const sql = await getSql();
     await sql`
-      insert into alerts (user_id, symbol, target, direction,metric)
-      values (${context.userId}, ${data.symbol}, ${data.target}, ${data.direction},${data.metric})
+      insert into alerts (user_id, symbol, target, direction,metric,email_enabled)
+      values (${context.userId}, ${data.symbol}, ${data.target}, ${data.direction},${data.metric},${data.email})
     `;
     return { ok: true };
   });

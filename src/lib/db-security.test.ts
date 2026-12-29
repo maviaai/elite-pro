@@ -35,7 +35,30 @@ test("desk migrations deny public API access while allowing the server SQL owner
       (await db.query("select user_id from profiles")).rows.length,
       1,
     );
+    await db.exec(
+      "insert into alerts(user_id,symbol,target,direction) select 'qa','TSLA',n,'above' from generate_series(1,10)n",
+    );
+    await assert.rejects(
+      () =>
+        db.exec(
+          "insert into alerts(user_id,symbol,target,direction) values('qa','TSLA',11,'above')",
+        ),
+      /Alert limit/,
+    );
+    await db.exec(
+      "update profiles set membership='Premium' where user_id='qa'; insert into alerts(user_id,symbol,target,direction) values('qa','TSLA',11,'above')",
+    );
     await db.exec("set role anon");
+    for (const table of [
+      '"twoFactor"',
+      '"rateLimit"',
+      "desk_notice",
+      "profiles",
+    ])
+      await assert.rejects(
+        () => db.query("select * from " + table),
+        /permission denied/,
+      );
     await assert.rejects(
       () => db.query('select * from "user"'),
       /permission denied/,

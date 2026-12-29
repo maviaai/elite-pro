@@ -1,3 +1,4 @@
+import {useWatchStream} from "@/lib/use-watch-stream";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, useId, useRef } from "react";
 import {
@@ -86,7 +87,12 @@ function HomePage() {
     () => [...new Set((items ?? []).map((item) => item.list_name))],
     [items],
   );
+  const ticks=useWatchStream(!!items?.some(i=>i.list_name===list&&["BTCUSD","ETHUSD"].includes(i.symbol)));
   const bySymbol = new Map((rows ?? []).map((row) => [row.symbol, row]));
+  for(const inst of UNIVERSE){
+    const tick=ticks[inst.symbol]
+    if(tick)bySymbol.set(inst.symbol,{...inst,...bySymbol.get(inst.symbol),price:tick.price,changePct:tick.changePct})
+  }
   const cardSymbols = EXPLORE_CARDS.map((sym) =>
     UNIVERSE.find((inst) => inst.symbol === sym)!,
   );
@@ -401,7 +407,7 @@ function HomePage() {
                         {item.symbol}
                       </span>
                       <span className="block truncate text-xs text-muted">
-                        {inst?.name ?? "Listed symbol"}
+                        {ticks[item.symbol]?"Live · USDT · UTC day":quote?.price==null?"Unavailable":quote.marketState==="CLOSED"?"Market closed":item.symbol==="XAUUSD"?"GC=F · delayed":"Delayed · "+inst?.name}
                       </span>
                     </span>
                   </Link>
