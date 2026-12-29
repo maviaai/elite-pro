@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { claimUsername, getDeskProfile } from "@/lib/account";
+import { Security } from "@/components/security";
 import { PageTitle, fieldClass } from "@/components/bits";
 
 export const Route = createFileRoute("/_app/settings")({
@@ -62,7 +63,7 @@ function SettingsPage() {
   }
 
   return (
-    <main className="rise px-5 pt-8">
+    <main className="rise mx-auto max-w-xl px-5 pt-8">
       <PageTitle>Settings</PageTitle>
       <div className="mt-5 space-y-2">
         <input
@@ -123,6 +124,7 @@ function SettingsPage() {
       </div>
       {error && <p className="mt-4 text-sm text-down">{error}</p>}
       {message && <p className="mt-4 text-sm text-up">{message}</p>}
+      <Security/>
     </main>
   );
 }

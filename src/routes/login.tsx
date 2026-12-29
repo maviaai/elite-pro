@@ -1,7 +1,12 @@
 import { AccessOptions } from "@/components/access-options";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { authEnabled, socialAuthEnabled, signIn } from "@/lib/auth/client";
+import {
+  authClient,
+  authEnabled,
+  socialAuthEnabled,
+  signIn,
+} from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { emailSession } from "@/lib/email-session";
 import { fieldClass } from "@/components/bits";
@@ -12,6 +17,7 @@ function LoginPage() {
   const { user, isPending } = useCurrentUserState();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [challenge, setChallenge] = useState(false);
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -25,11 +31,17 @@ function LoginPage() {
     setError(null);
     setPending(true);
     try {
-      await emailSession("sign-in/email", {
+      const outcome = await emailSession("sign-in/email", {
         email: identifier.trim().toLowerCase(),
         password,
         rememberMe: true,
       });
+      if (outcome === "challenge") {
+        setChallenge(true);
+        setPassword("");
+        setPending(false);
+        return;
+      }
       window.location.assign("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
@@ -37,6 +49,49 @@ function LoginPage() {
     }
   }
 
+  if (challenge)
+    return (
+      <main className="auth-page">
+        <h1 className="text-2xl font-semibold">Two-step login</h1>
+        <form
+          className="auth-card space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPending(true);
+            setError(null);
+            try {
+              const code = password.trim();
+              const r = /^\d{6}$/.test(code)
+                ? await authClient.twoFactor.verifyTotp({ code })
+                : await authClient.twoFactor.verifyBackupCode({ code });
+              if (r.error) throw Error();
+              window.location.assign("/");
+            } catch {
+              setError("Invalid or expired code. Retry or sign in again.");
+              setPending(false);
+            }
+          }}
+        >
+          <label>
+            Authenticator or backup code
+            <input
+              required
+              className={fieldClass}
+              autoComplete="one-time-code"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary-action" disabled={pending}>
+            Verify and sign in
+          </button>
+          <button type="button" onClick={() => window.location.reload()}>
+            Start again
+          </button>
+        </form>
+      </main>
+    );
   function startOauth(providerId: string, label: string) {
     setError(null);
     setOauth(label);

@@ -1,7 +1,7 @@
 const BEARER_KEY = "grok-auth.bearer-token";
 
 type AuthResult = {
-  data?: { token?: string | null; user?: { id?: string } | null } | null;
+  data?: { twoFactorRedirect?:boolean; token?: string | null; user?: { id?: string } | null } | null;
   error?: { message?: string; code?: string } | null;
 };
 
@@ -62,6 +62,7 @@ export async function emailSession(
         })
   ) as AuthResult;
   if (result.error) throw new Error(messageOf(result.error));
+  if(result.data?.twoFactorRedirect) return "challenge";
   rememberToken(result.data?.token);
   const session = await authClient.getSession();
   if (!session.data?.user) {

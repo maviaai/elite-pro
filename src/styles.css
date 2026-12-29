@@ -220,3 +220,4 @@ nav[data-dock] a[href^="/chart"] {background:var(--ep-accent);color:var(--ep-bg)
 }
 @keyframes launch-out {0%,68%{opacity:1}100%{opacity:0;pointer-events:none}}
 @media(max-height:540px){.chart-palette{display:none}}
+.primary-action{display:block;width:100%;padding:.85rem;border-radius:14px;background:var(--ep-accent);color:var(--ep-bg);font-size:.9rem;font-weight:600}

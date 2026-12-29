@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_app/profile")({
 
 const LINKS = [
   { to: "/inbox", label: "Notifications" },
-  { to: "/settings", label: "Change password" },
+  { to: "/settings", label: "Settings and security" },
   { to: "/alerts", label: "Price alerts" },
   { to: "/journal", label: "Trade journal" },
   { to: "/risk", label: "Risk calculator" },
