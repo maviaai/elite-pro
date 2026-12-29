@@ -33,6 +33,7 @@ type Destination =
   | "/profile"
   | "/alerts"
   | "/journal"
+  | "/paper"
   | "/risk"
   | "/inbox"
   | "/settings"
@@ -57,6 +58,7 @@ const DESK: NavItem[] = [
   { to: "/community", label: "Community", icon: Users },
 ];
 const TOOLS: NavItem[] = [
+  { to:"/paper",label:"Paper trading",icon:CandlestickChart },
   { to: "/alerts", label: "Price alerts", icon: Bell },
   { to: "/journal", label: "Trade journal", icon: BookOpen },
   { to: "/risk", label: "Risk calculator", icon: Calculator },

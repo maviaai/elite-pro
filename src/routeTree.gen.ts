@@ -22,6 +22,7 @@ import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppJournalRouteImport } from './routes/_app/journal'
 import { Route as AppNewsRouteImport } from './routes/_app/news'
+import { Route as AppPaperRouteImport } from './routes/_app/paper'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppRiskRouteImport } from './routes/_app/risk'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -91,6 +92,11 @@ const AppNewsRoute = AppNewsRouteImport.update({
   path: '/news',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPaperRoute = AppPaperRouteImport.update({
+  id: '/paper',
+  path: '/paper',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AppInboxRoute
   '/journal': typeof AppJournalRoute
   '/news': typeof AppNewsRoute
+  '/paper': typeof AppPaperRoute
   '/profile': typeof AppProfileRoute
   '/risk': typeof AppRiskRoute
   '/settings': typeof AppSettingsRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof AppInboxRoute
   '/journal': typeof AppJournalRoute
   '/news': typeof AppNewsRoute
+  '/paper': typeof AppPaperRoute
   '/profile': typeof AppProfileRoute
   '/risk': typeof AppRiskRoute
   '/settings': typeof AppSettingsRoute
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   '/_app/inbox': typeof AppInboxRoute
   '/_app/journal': typeof AppJournalRoute
   '/_app/news': typeof AppNewsRoute
+  '/_app/paper': typeof AppPaperRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/risk': typeof AppRiskRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -183,6 +192,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/journal'
     | '/news'
+    | '/paper'
     | '/profile'
     | '/risk'
     | '/settings'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/journal'
     | '/news'
+    | '/paper'
     | '/profile'
     | '/risk'
     | '/settings'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/_app/inbox'
     | '/_app/journal'
     | '/_app/news'
+    | '/_app/paper'
     | '/_app/profile'
     | '/_app/risk'
     | '/_app/settings'
@@ -327,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNewsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/paper': {
+      id: '/_app/paper'
+      path: '/paper'
+      fullPath: '/paper'
+      preLoaderRoute: typeof AppPaperRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/profile': {
       id: '/_app/profile'
       path: '/profile'
@@ -367,6 +386,7 @@ interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRoute
   AppJournalRoute: typeof AppJournalRoute
   AppNewsRoute: typeof AppNewsRoute
+  AppPaperRoute: typeof AppPaperRoute
   AppProfileRoute: typeof AppProfileRoute
   AppRiskRoute: typeof AppRiskRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -382,6 +402,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRoute,
   AppJournalRoute: AppJournalRoute,
   AppNewsRoute: AppNewsRoute,
+  AppPaperRoute: AppPaperRoute,
   AppProfileRoute: AppProfileRoute,
   AppRiskRoute: AppRiskRoute,
   AppSettingsRoute: AppSettingsRoute,
