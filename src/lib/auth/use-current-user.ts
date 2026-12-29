@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { authClient, authEnabled } from "./client";
 
 /** Normalized user shape used across the app, auth on or off. */
@@ -63,17 +63,38 @@ export function useCurrentUserState(): CurrentUserState {
   return useSessionUserState();
 }
 
+// Never serialize a session from the shared server module. Use the same
+// pending snapshot on the first client render, including fast cookie restores.
+const subscribeHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+const loadingSession: CurrentUserState = { user: null, isPending: true };
 function useSessionUserState(): CurrentUserState {
+  const hydrated = useSyncExternalStore(
+    subscribeHydration,
+    clientSnapshot,
+    serverSnapshot,
+  );
   const { data, isPending } = authClient.useSession();
   const id = data?.user.id;
   const displayName = data?.user.name ?? null;
   const primaryEmail = data?.user.email ?? null;
   const profileImageUrl = data?.user.image ?? null;
   const user = useMemo<AppUser | null>(
-    () => (id ? { id, displayName, primaryEmail, profileImageUrl, isDevFallback: false } : null),
+    () =>
+      id
+        ? {
+            id,
+            displayName,
+            primaryEmail,
+            profileImageUrl,
+            isDevFallback: false,
+          }
+        : null,
     [id, displayName, primaryEmail, profileImageUrl],
   );
-  return useMemo(() => ({ user, isPending }), [user, isPending]);
+  const session = useMemo(() => ({ user, isPending }), [user, isPending]);
+  return hydrated ? session : loadingSession;
 }
 
 /**

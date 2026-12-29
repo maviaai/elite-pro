@@ -20,7 +20,7 @@ function AppLayout() {
     );
   if (!user) return <RedirectToSignIn />;
   return (
-    <Shell>
+    <Shell key={user.id}>
       <Outlet />
     </Shell>
   );
