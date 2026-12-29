@@ -135,6 +135,7 @@ function RegisterPage() {
           Log in
         </Link>
       </p>
+      <a className="mt-5 block text-sm text-muted underline" href="/policies">Privacy, terms and risk</a>
     </main>
   );
 }

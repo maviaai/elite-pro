@@ -1,3 +1,4 @@
+import {Reader} from "@/components/reader"
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
@@ -83,6 +84,7 @@ function ExplorePage() {
   return (
     <main className="rise px-5 pt-8">
       <PageTitle>Markets</PageTitle>
+      <Reader/>
       <input
         className="mt-5 h-12 w-full rounded-2xl bg-field px-4 text-base outline-none placeholder:text-muted"
         aria-label="Search symbols"

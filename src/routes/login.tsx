@@ -205,6 +205,7 @@ function LoginPage() {
           </p>
         </div>
       )}
+      <a className="mt-5 block text-sm text-muted underline" href="/policies">Privacy, terms and risk</a>
     </main>
   );
 }
