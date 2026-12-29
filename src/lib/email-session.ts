@@ -28,7 +28,9 @@ function messageOf(
     return "That email already has an account. Log in instead.";
   if (error?.code === "INVALID_EMAIL_OR_PASSWORD")
     return "Email or password does not match.";
-  return error?.message || "Authentication failed";
+  if(error?.code==="EMAIL_NOT_VERIFIED")return "Verify your email before signing in.";
+  if(error?.code==="TOO_MANY_REQUESTS")return "Too many attempts. Wait a minute and try again.";
+  return "Unable to access your account. Check your details and try again.";
 }
 
 /** Email/password against this app's Better Auth. Keeps the preview bearer token. */

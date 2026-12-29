@@ -1,15 +1,7 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
-
+import { createContext, useContext } from "react";
 export type ThemeChoice = "light" | "dark" | "system";
 
-const KEY = "ep-theme";
+export const KEY = "ep-theme";
 
 export function resolveTheme(choice: ThemeChoice) {
   if (choice === "system" && typeof window !== "undefined") {
@@ -27,7 +19,7 @@ export function applyTheme(choice: ThemeChoice) {
   document.documentElement.dataset.choice = choice;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", resolved === "dark" ? "#0e141b" : "#f6f5f1");
+    ?.setAttribute("content", resolved === "dark" ? "#000000" : "#ffffff");
   return resolved;
 }
 
@@ -43,45 +35,11 @@ export function readThemeChoice(): ThemeChoice {
   }
 }
 
-const ThemeContext = createContext<{
+export const ThemeContext = createContext<{
   choice: ThemeChoice;
   resolved: "light" | "dark";
   setChoice: (choice: ThemeChoice) => void;
 }>({ choice: "system", resolved: "light", setChoice: () => undefined });
-
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [choice, setChoiceState] = useState<ThemeChoice>("system");
-  const [resolved, setResolved] = useState<"light" | "dark">("light");
-
-  useEffect(() => {
-    const initial = readThemeChoice();
-    setChoiceState(initial);
-    setResolved(applyTheme(initial));
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onMedia = () => {
-      const current = readThemeChoice();
-      if (current === "system") setResolved(applyTheme("system"));
-    };
-    media.addEventListener("change", onMedia);
-    return () => media.removeEventListener("change", onMedia);
-  }, []);
-
-  const setChoice = useCallback((next: ThemeChoice) => {
-    try {
-      localStorage.setItem(KEY, next);
-    } catch {
-      /* storage can be blocked */
-    }
-    setChoiceState(next);
-    setResolved(applyTheme(next));
-  }, []);
-
-  return (
-    <ThemeContext.Provider value={{ choice, resolved, setChoice }}>
-      {children}
-    </ThemeContext.Provider>
-  );
-}
 
 export function useTheme() {
   return useContext(ThemeContext);

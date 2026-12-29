@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { authClient } from "@/lib/auth/client";
-import { getOptions } from "./access-options";
+import { getOptions } from "@/lib/options";
 import { fieldClass } from "./bits";
 
 export function Security() {

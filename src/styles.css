@@ -26,18 +26,18 @@
 
 :root,
 html[data-theme="light"] {
-  --ep-bg: #f6f5f1;
+  --ep-bg: #ffffff;
   --ep-surface: #ffffff;
-  --ep-fg: #1c2529;
-  --ep-muted: #58646c;
+  --ep-fg: #12131a;
+  --ep-muted: #636572;
   --ep-faint: #a39c92;
-  --ep-field: #efeee9;
-  --ep-line: #e3e2da;
-  --ep-ink: #1c2529;
-  --ep-accent: #806020;
-  --ep-accent-soft: #f3ead7;
-  --ep-up: #0f7a45;
-  --ep-down: #c24141;
+  --ep-field: #f5f5f8;
+  --ep-line: #e9eaf0;
+  --ep-ink: #12131a;
+  --ep-accent: #6543e8;
+  --ep-accent-soft: #f1eeff;
+  --ep-up: #008060;
+  --ep-down: #c5374c;
   --ep-gold: #c4a15a;
   --ep-teal: #0f766e;
   --ep-shadow: rgb(26 24 20 / 0.12);
@@ -45,19 +45,19 @@ html[data-theme="light"] {
 }
 
 html[data-theme="dark"] {
-  --ep-bg: #0e141b;
-  --ep-surface: #151e27;
-  --ep-fg: #edf1f3;
-  --ep-muted: #a4b2bd;
+  --ep-bg: #000000;
+  --ep-surface: #000000;
+  --ep-fg: #f5f5fa;
+  --ep-muted: #a1a1ad;
   --ep-faint: #82909c;
-  --ep-field: #1b2733;
-  --ep-line: #2c3947;
-  --ep-ink: #edf1f3;
-  --ep-accent: #e3bf76;
-  --ep-accent-soft: #302a21;
-  --ep-up: #3dd68c;
-  --ep-down: #f07167;
-  --ep-gold: #e3bf76;
+  --ep-field: #151518;
+  --ep-line: #242427;
+  --ep-ink: #f5f5fa;
+  --ep-accent: #a28aff;
+  --ep-accent-soft: #211c38;
+  --ep-up: #32c99c;
+  --ep-down: #ff6979;
+  --ep-gold: #a28aff;
   --ep-teal: #5eead4;
   --ep-shadow: rgb(0 0 0 / 0.45);
   color-scheme: dark;
@@ -156,9 +156,7 @@ html[data-theme="dark"] {
   align-items: center;
   flex-direction: column;
   padding: clamp(2rem, 8vh, 5rem) 1.25rem 2rem;
-  background:
-    radial-gradient(ellipse at top, var(--ep-accent-soft), transparent 65%),
-    var(--ep-bg);
+  background: var(--ep-bg);
 }
 .auth-brand {
   display: flex;
@@ -180,44 +178,282 @@ html[data-theme="dark"] {
 .auth-card {
   margin-top: 1.75rem;
   width: min(100%, 420px);
-  border: 1px solid var(--ep-line);
-  border-radius: 20px;
-  padding: clamp(1rem, 5vw, 1.75rem);
-  background: var(--ep-surface);
-  box-shadow: 0 20px 50px var(--ep-shadow);
 }
-
-.market-tile {
-  background: linear-gradient(155deg, color-mix(in srgb, var(--ep-accent) 5%, var(--ep-surface)),var(--ep-surface) 65%);
-}
-.chart-desk > header button, .chart-desk > header a { box-shadow: none; border-radius: 14px; }
-.chart-desk > header { padding-top: 8px; }
-.chart-desk > header button:first-child { background: var(--ep-surface); }
 @media (prefers-reduced-motion: no-preference) {
-  .market-tile, button, nav a { transition: background-color 150ms, border-color 150ms, transform 150ms, color 150ms; }
-  button:active:not(:disabled), .market-tile:active { transform: scale(.975); }
-  .chart-sheet { animation: sheet-open 180ms ease-out; }
-  @media (hover:hover) {
-    .market-tile:hover { transform: translateY(-3px); }
+  .market-tile,
+  button,
+  nav a {
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      transform 150ms,
+      color 150ms;
+  }
+  button:active:not(:disabled),
+  .market-tile:active {
+    transform: scale(0.975);
+  }
+  .chart-sheet {
+    animation: sheet-open 180ms ease-out;
+  }
+  @media (hover: hover) {
+    .market-tile:hover {
+      transform: translateY(-3px);
+    }
   }
 }
-@keyframes sheet-open { from { transform:translateY(18px); opacity:0; } }
+@keyframes sheet-open {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
 @media (max-height: 530px) {
-  .chart-desk > header { padding-top: 2px; }
-  .chart-desk > header :is(button,a) { height: 32px; }
-  .chart-desk > div { padding-block: 1px; }
-  .chart-desk > p { display:none; }
+  .chart-desk > header {
+    padding-top: 2px;
+  }
+  .chart-desk > header :is(button, a) {
+    height: 32px;
+  }
+  .chart-desk > div {
+    padding-block: 1px;
+  }
+  .chart-desk > p {
+    display: none;
+  }
 }
-.plan-banner { background: radial-gradient(ellipse at 88% 110%,color-mix(in srgb,var(--ep-gold) 36%,transparent),transparent 62%),linear-gradient(120deg,var(--ep-surface),var(--ep-accent-soft)); }
-header[hidden] {display:none}
-nav[data-dock] > div {border-radius:20px;padding:3px;background:var(--ep-field)}
-nav[data-dock] a[aria-current=page] {background:var(--ep-surface);color:var(--ep-accent);box-shadow:0 2px 6px var(--ep-shadow);border-radius:16px}
-nav[data-dock] a[href^="/chart"] {background:var(--ep-accent);color:var(--ep-bg);border-radius:16px}
-.chart-controls > div {border:1px solid var(--ep-line);border-radius:18px;padding-inline:5px;background:var(--ep-bg)}
-@media(prefers-reduced-motion:no-preference){
-  .launch-screen {animation:launch-out .82s ease both}
-  .launch-screen img {animation:ep-in .36s ease-out both}
+header[hidden] {
+  display: none;
 }
-@keyframes launch-out {0%,68%{opacity:1}100%{opacity:0;pointer-events:none}}
-@media(max-height:540px){.chart-palette{display:none}}
-.primary-action{display:block;width:100%;padding:.85rem;border-radius:14px;background:var(--ep-accent);color:var(--ep-bg);font-size:.9rem;font-weight:600}
+@media (prefers-reduced-motion: no-preference) {
+  .launch-screen {
+    animation: launch-out 0.82s ease both;
+  }
+  .launch-screen img {
+    animation: ep-in 0.36s ease-out both;
+  }
+}
+@keyframes launch-out {
+  0%,
+  68% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (max-height: 540px) {
+  .chart-palette {
+    display: none;
+  }
+}
+.primary-action {
+  display: block;
+  width: 100%;
+  padding: 0.85rem;
+  border-radius: 14px;
+  background: var(--ep-accent);
+  color: var(--ep-bg);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+body {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+button,
+summary,
+select {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.icon-key,
+.desk-header button,
+.desk-header a[aria-label] {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  border: 0;
+}
+.icon-key svg,
+.desk-header button svg,
+nav[data-dock] svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.7;
+}
+.icon-key[aria-pressed="true"] {
+  color: var(--ep-accent);
+}
+nav[data-dock] {
+  background: color-mix(in srgb, var(--ep-bg) 94%, transparent);
+  backdrop-filter: blur(14px);
+}
+nav[data-dock] :is(a, button) {
+  background: none;
+  font-size: 11px;
+  min-height: 50px;
+}
+nav[data-dock] a[aria-current="page"] {
+  color: var(--ep-accent);
+}
+.desk-header {
+  border-bottom: none;
+  padding-right: 8px;
+}
+.desk-header .shadow-sm {
+  box-shadow: none;
+  background: none;
+}
+#desk-content
+  main:not(.chart-desk)
+  :is(section, article, fieldset, div, a, form, button).border:not(
+    .border-accent
+  ):not(.border-down) {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#desk-content main:not(.chart-desk) :is(section, fieldset, article).border {
+  padding-inline: 0;
+}
+#desk-content .watch-page .market-tile {
+  padding-inline: 0;
+}
+#desk-content main:not(.chart-desk) :is(section, div).rounded-3xl:not([role]) {
+  border-radius: 0;
+  padding-inline: 0;
+}
+#desk-content .plan-banner {
+  background: none;
+  padding-inline: 0;
+  border-width: 1px 0;
+  border-radius: 0;
+}
+#desk-content .watch-page input,
+.auth-card input:not([type="checkbox"]),
+#desk-content :is(input, select, textarea) {
+  border: 1px solid var(--ep-line);
+  background: var(--ep-field);
+  border-radius: 12px;
+}
+.auth-page input,
+.auth-page button,
+.chart-sheet button,
+.chart-controls button,
+.chart-desk header :is(button, a) {
+  min-height: 48px;
+}
+.auth-page input[type="checkbox"] {
+  min-height: 0;
+}
+.chart-controls button,
+.chart-desk header :is(button, a) {
+  min-width: 48px;
+}
+.chart-desk header :is(button, a),
+.chart-desk [role="status"] {
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.chart-desk header {
+  padding: 4px 8px;
+  gap: 0;
+}
+.chart-desk header button:first-child {
+  padding: 0 8px;
+  flex: 0 1 auto;
+  margin-right: auto;
+}
+.chart-desk header + div {
+  padding-top: 0;
+}
+.chart-controls {
+  padding: 2px 8px;
+}
+.chart-controls > div:last-child {
+  flex: 1;
+  justify-content: space-around;
+}
+.chart-sheet,
+dialog[open] > div.bg-surface {
+  box-shadow: 0 8px 38px #0003;
+  overscroll-behavior: contain;
+}
+.chart-sheet {
+  background: color-mix(in srgb, var(--ep-bg) 96%, transparent);
+  backdrop-filter: blur(15px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .price-tick {
+    animation: quote-in 0.2s ease-out;
+  }
+  dialog[open] > div.bg-surface {
+    animation: drawer-in 0.18s ease-out;
+  }
+  a:active {
+    opacity: 0.72;
+  }
+}
+@keyframes quote-in {
+  from {
+    background: var(--ep-accent-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(18px);
+    opacity: 0.6;
+  }
+}
+@media (max-width: 380px) {
+  .desk-header .gap-2 {
+    gap: 0;
+  }
+  .watch-page .icon-key {
+    min-width: 48px;
+  }
+  .chart-controls {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 365px) {
+  .desk-header a[aria-label="Price alerts"] {
+    display: none;
+  }
+  .desk-header a[aria-label="Open profile"] {
+    padding: 0;
+  }
+}
+.chart-desk .chart-controls button:disabled {
+  opacity: 0.32;
+}
+.chart-desk > div.overflow-hidden {
+  border-radius: 0;
+}
+@media (pointer: coarse) {
+  #desk-content button:not(.absolute):not(.chart-palette button),
+  #desk-content summary {
+    min-height: 48px;
+  }
+  #desk-content summary {
+    align-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
+  .animate-spin {
+    animation: none;
+  }
+}

@@ -1,11 +1,12 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
-import { ThemeProvider, THEME_BOOT } from "@/lib/theme";
+import {ThemeProvider} from "@/components/theme-provider";
+import { THEME_BOOT } from "@/lib/theme";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { SplashGate } from "@/components/splash";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Trading Pro Elite";
+const APP_NAME = "Elite Pro Trading";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -34,7 +35,7 @@ function Root() {
         <HeadContent />
       </head>
       <body>
-        <PreviewHostBridge />
+        {import.meta.env.DEV && <PreviewHostBridge />}
         <AuthProvider>
           <ThemeProvider>
             <SplashGate>

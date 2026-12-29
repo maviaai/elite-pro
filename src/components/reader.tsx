@@ -90,7 +90,7 @@ export function Reader() {
     }
   }
   return (
-    <details className="my-4 rounded-3xl border border-line bg-surface p-4">
+    <details className="my-4 border-b border-line py-4">
       <summary className="cursor-pointer font-semibold">
         Chart assistant · Daily trend
       </summary>

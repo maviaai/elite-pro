@@ -12,7 +12,7 @@ The branch keeps React, TanStack Start, Better Auth, PostgreSQL, Lightweight Cha
 
 ## Before production
 
-- Validate a backup restore and migration rehearsal on a separate staging database. Apply the pending numbered SQL migrations through 0010 in order before switching production traffic. Keep a stable, private Better Auth secret for encrypted credentials and TOTP.
+- Validate a backup restore and migration rehearsal on a separate staging database. Apply the pending numbered SQL migrations through 0011 in order before switching production traffic. Keep a stable, private Better Auth secret for encrypted credentials and TOTP.
 - Verify sender delivery, OAuth callbacks, session expiry, WebSocket availability by region and licensed data coverage. Test Android and iOS devices and production error monitoring.
 - Complete payment and notification integrations, legal review, retention policies and operator contact information before public release.
 

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { PageTitle, fieldClass } from "@/components/bits";
 import { portfolio, symbols } from "@/lib/portfolio";
 import { startCash, type Ticket } from "@/lib/paper";
@@ -15,29 +15,37 @@ function Paper() {
     [kind, setKind] = useState<Ticket["kind"]>("market"),
     [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  async function refresh(action: { ticket?: Ticket; close?: string } = {}) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    try {
-      setData(await portfolio({ data: { ...action, version: data?.version } }));
-      if (action.ticket || action.close) setError("");
-    } catch {
-      setError(
-        "Could not update. Check available funds, quantity, exit prices and quote availability, then refresh.",
-      );
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
+  const version = useRef<number | undefined>(undefined);
+  const refresh = useCallback(
+    async (action: { ticket?: Ticket; close?: string } = {}) => {
+      if (lock.current) return;
+      lock.current = true;
+      setBusy(true);
+      try {
+        const next = await portfolio({
+          data: { ...action, version: version.current },
+        });
+        version.current = next.version;
+        setData(next);
+        if (action.ticket || action.close) setError("");
+      } catch {
+        setError(
+          "Could not update. Check available funds, quantity, exit prices and quote availability, then refresh.",
+        );
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    },
+    [],
+  );
   useEffect(() => {
     void refresh();
     const timer = setInterval(() => {
       if (!document.hidden) void refresh();
     }, 30000);
     return () => clearInterval(timer);
-  }, []);
+  }, [refresh]);
   const orders = data?.book.orders ?? [],
     closed = orders.filter((o) => o.status === "closed"),
     open = orders.filter((o) => o.status === "open");

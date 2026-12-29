@@ -158,7 +158,7 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
       "{{APP_NAME}}",
       escapeHtml(
         appNameFromHost(host) === DEFAULT_APP_NAME
-          ? "Trading Pro Elite"
+          ? "Elite Pro Trading"
           : appNameFromHost(host),
       ),
     )
@@ -167,7 +167,7 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
 
 export function renderWebManifest(hostHeader) {
   const fallback = appNameFromHost(hostHeader);
-  const name = fallback === DEFAULT_APP_NAME ? "Trading Pro Elite" : fallback;
+  const name = fallback === DEFAULT_APP_NAME ? "Elite Pro Trading" : fallback;
   return JSON.stringify(
     {
       name,
@@ -226,7 +226,7 @@ export function readGrokProjectId() {
 export function readGrokExtensionsEnabled() {
   const fromProcess =
     typeof process !== "undefined" ? process.env?.VITE_GROK_EXTENSIONS : "";
-  return String(fromProcess ?? "").trim() !== "0";
+  return String(fromProcess ?? "").trim() === "1";
 }
 
 export function readXCreator() {

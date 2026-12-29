@@ -23,7 +23,7 @@ function ForgotPage() {
   const [busy, setBusy] = useState(false);
 
   async function send(address=email) {
-    setEmail(address);
+    if(busy)return;setEmail(address);
     setBusy(true);
     setError(null);
     setDevCode(null);
@@ -31,9 +31,9 @@ function ForgotPage() {
       const result = await requestPasswordReset({ data: { email:address } });
       setDevCode(result.devCode);
       setTicket(""); setCode(""); setStep("code");
-    } catch (err) {
+    } catch {
       setError(
-        err instanceof Error ? err.message : "Could not send a reset code",
+        "Could not send a reset code. Check email availability or try again later.",
       );
     } finally {
       setBusy(false);
@@ -41,6 +41,7 @@ function ForgotPage() {
   }
 
   async function apply() {
+    if(busy)return;
     setError(null);
     if(step==="code"){
       setBusy(true);
@@ -59,9 +60,9 @@ function ForgotPage() {
     try {
       await confirmPasswordReset({ data: { email, code:ticket, password } });
       setStep("done");
-    } catch (err) {
+    } catch {
       setError(
-        err instanceof Error ? err.message : "Could not reset the password",
+        "Could not reset your password. Request a new code and try again.",
       );
     } finally {
       setBusy(false);
@@ -71,7 +72,7 @@ function ForgotPage() {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <span>EP.</span> ELITE PRO
+        <img src="/__grok/icon-192.png" width="38" height="38" alt=""/> Elite Pro Trading
       </div>
       <h1 className="mt-7 text-3xl font-semibold tracking-tight">
         Reset password

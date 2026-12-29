@@ -3,7 +3,7 @@ import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { emailSession } from "@/lib/email-session";
-import { claimUsername } from "@/lib/account";
+
 import { fieldClass } from "@/components/bits";
 
 export const Route = createFileRoute("/register")({ component: RegisterPage });
@@ -19,10 +19,11 @@ function RegisterPage() {
   const [pending, setPending] = useState(false);
 
   if (isPending) return <main className="min-h-screen bg-bg" />;
-  if (user) return <Navigate to="/" />;
+  if (user && !pending) return <Navigate replace to="/" />;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if(pending)return;
     if (name.trim().length < 2) {
       setError("Enter your name");
       return;
@@ -43,9 +44,7 @@ function RegisterPage() {
         email: email.trim().toLowerCase(),
         password,
       });
-      // Do not expose a user's email prefix as a public-looking handle.
-      await claimUsername({ data: "" }).catch(() => undefined);
-      window.location.assign("/");
+      window.location.replace("/");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not create the account",
@@ -57,7 +56,7 @@ function RegisterPage() {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <span>EP.</span> ELITE PRO
+        <img src="/__grok/icon-192.png" width="38" height="38" alt=""/> Elite Pro Trading
       </div>
       <h1 className="mt-7 text-3xl font-semibold tracking-tight">
         Create your account

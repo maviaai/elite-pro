@@ -19,7 +19,7 @@ import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
 import { databaseConfig, poolOptions } from "./database-config.mjs";
 
-const databaseUrl = process.env.DATABASE_URL?.trim() || databaseConfig().url;
+const databaseUrl = databaseConfig().url;
 if (!databaseUrl) {
   console.log(
     "[migrate] No database URL configured. Set DATABASE_URL to the intended PostgreSQL database.",

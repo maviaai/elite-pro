@@ -15,6 +15,7 @@ export const Route = createFileRoute("/login")({ component: LoginPage });
 
 function LoginPage() {
   const { user, isPending } = useCurrentUserState();
+  const [remember,rememberChoice]=useState(true);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [challenge, setChallenge] = useState(false);
@@ -24,17 +25,18 @@ function LoginPage() {
   const [oauth, setOauth] = useState<string | null>(null);
 
   if (isPending) return <main className="min-h-screen bg-bg" />;
-  if (user) return <Navigate to="/" />;
+  if (user && !pending) return <Navigate replace to="/" />;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if(pending)return;
     setError(null);
     setPending(true);
     try {
       const outcome = await emailSession("sign-in/email", {
         email: identifier.trim().toLowerCase(),
         password,
-        rememberMe: true,
+        rememberMe: remember,
       });
       if (outcome === "challenge") {
         setChallenge(true);
@@ -42,7 +44,7 @@ function LoginPage() {
         setPending(false);
         return;
       }
-      window.location.assign("/");
+      window.location.replace("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
       setPending(false);
@@ -65,7 +67,7 @@ function LoginPage() {
                 ? await authClient.twoFactor.verifyTotp({ code })
                 : await authClient.twoFactor.verifyBackupCode({ code });
               if (r.error) throw Error();
-              window.location.assign("/");
+              window.location.replace("/");
             } catch {
               setError("Invalid or expired code. Retry or sign in again.");
               setPending(false);
@@ -109,7 +111,7 @@ function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <span>EP.</span> ELITE PRO
+        <img src="/__grok/icon-192.png" width="38" height="38" alt=""/> Elite Pro Trading
       </div>
       <h1 className="mt-7 text-3xl font-semibold tracking-tight">
         Welcome back
@@ -153,6 +155,7 @@ function LoginPage() {
                 {show ? "Hide" : "Show"}
               </button>
             </div>
+            <label className="flex min-h-12 items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={e=>rememberChoice(e.target.checked)} className="size-5 accent-accent"/>Keep me signed in</label>
             {error && (
               <p className="text-sm text-down" role="alert">
                 {error}

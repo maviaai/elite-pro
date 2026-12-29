@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { streamIsFresh, STREAM_STALE_MS } from "./live-candles";
-type Tick = { price: number; changePct: number; at: number };
+type Tick = { price: number; changePct: number; at: number;bid:number;ask:number;high:number;low:number;volume:number };
 type Ticks = Record<string, Tick>;
 export function useWatchStream(active: boolean) {
   const [ticks, set] = useState<Ticks>({});
@@ -17,7 +17,7 @@ export function useWatchStream(active: boolean) {
       ws: WebSocket | undefined;
     const hosts = ["data-stream.binance.vision", "stream.binance.com:443"];
     function retry() {
-      if (stopped) return;
+      if (stopped||document.hidden) return;
       set({});
       timer = window.setTimeout(
         connect,
@@ -30,7 +30,7 @@ export function useWatchStream(active: boolean) {
         ws = new WebSocket(
           "wss://" +
             hosts[endpoint++ % hosts.length] +
-            "/stream?streams=btcusdt@kline_1d/ethusdt@kline_1d",
+            "/stream?streams=btcusdt@ticker/ethusdt@ticker",
         );
         ws.onclose = retry;
         ws.onmessage = (e) => {
@@ -43,8 +43,8 @@ export function useWatchStream(active: boolean) {
                 : data.s === "ETHUSDT"
                   ? "ETHUSD"
                   : null;
-            const price = Number(data.k.c),
-              open = Number(data.k.o),
+            const price = Number(data.c),
+              open = Number(data.o),
               at = Number(data.E);
             const now = Date.now();
             if (
@@ -66,7 +66,7 @@ export function useWatchStream(active: boolean) {
                     [symbol]: {
                       price,
                       changePct: 100 * (price / open - 1),
-                      at,
+                      at,bid:Number(data.b),ask:Number(data.a),high:Number(data.h),low:Number(data.l),volume:Number(data.v),
                     },
                   },
             );
@@ -78,7 +78,13 @@ export function useWatchStream(active: boolean) {
         retry();
       }
     }
-    connect();
+    function resume(){
+      if(document.hidden){set({});clearTimeout(timer);ws?.close();return}
+      if(!ws||ws.readyState===WebSocket.CLOSED){clearTimeout(timer);connect()}
+    }
+    document.addEventListener("visibilitychange",resume)
+    window.addEventListener("online",resume)
+    if(!document.hidden)connect();
     const interval = setInterval(() => {
       const now = Date.now();
       if (now - last > STREAM_STALE_MS) ws?.close();
@@ -93,7 +99,7 @@ export function useWatchStream(active: boolean) {
       );
     }, 1000);
     return () => {
-      stopped = true;
+      stopped = true;document.removeEventListener("visibilitychange",resume);window.removeEventListener("online",resume);
       clearTimeout(timer);
       clearInterval(interval);
       ws?.close();

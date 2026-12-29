@@ -27,6 +27,7 @@ function AlertsPage() {
   const [metric, setMetric] = useState("price");
   const [target, setTarget] = useState("");
   const [direction, setDirection] = useState("above");
+  const [saving, save] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
@@ -37,16 +38,19 @@ function AlertsPage() {
     deliveryAvailable()
       .then(allow)
       .catch(() => allow(false));
-    reload().catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : "Could not load alerts"),
-    );
+    reload().catch(() => setError("Could not load alerts"));
     const refresh = () =>
+      !document.hidden &&
       getQuotes()
         .then(setQuotes)
         .catch(() => setQuotes([]));
     void refresh();
     const id = setInterval(refresh, 30000);
-    return () => clearInterval(id);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.removeEventListener("online", refresh);
+      clearInterval(id);
+    };
   }, []);
 
   return (
@@ -106,7 +110,10 @@ function AlertsPage() {
         <button
           type="button"
           className="h-12 w-full rounded-2xl bg-accent text-sm font-medium text-bg"
+          disabled={saving || !target || Number(target) <= 0}
           onClick={() => {
+            if (saving) return;
+            save(true);
             setError(null);
             void addAlert({
               data: {
@@ -121,9 +128,10 @@ function AlertsPage() {
                 setTarget("");
                 return reload();
               })
-              .catch((err: unknown) =>
-                setError(err instanceof Error ? err.message : "Could not save"),
-              );
+              .catch(() =>
+                setError("Could not save. Check your target and plan limit."),
+              )
+              .finally(() => save(false));
           }}
         >
           Save alert

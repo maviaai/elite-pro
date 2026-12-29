@@ -99,8 +99,8 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
       const lc = await import("lightweight-charts");
       if (dead || !host.current || !canvasRef.current) return;
       const colors = readColors();
-      const bull = propsRef.current.theme === "light" ? "#325ede" : colors.up;
-      const bear = propsRef.current.theme === "light" ? "#222e40" : colors.down;
+      const bull = colors.up;
+      const bear = colors.down;
       const precision = (barsRef.current.at(-1)?.close ?? 1) >= 50 ? 3 : 5;
       const chart = lc.createChart(node, {
         autoSize: true,
@@ -217,9 +217,10 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         for (let i = 0; i < bars.length; i++) if (values[i] != null) data.push({ time: asTime(bars[i].time), value: values[i] as number });
         return data;
       };
+      let closeValues:number[]|undefined, bands:ReturnType<typeof bollinger>|undefined, convergence:ReturnType<typeof macd>|undefined
       const pack = (id: string) => {
         const bars = barsRef.current;
-        const values = closes();
+        const values = closeValues??=closes();
         if (id === "sma") return points(sma(values, tune.sma));
         if (id === "ema") return points(ema(values, tune.ema));
         if (id === "vwap") return points(vwap(bars));
@@ -227,11 +228,11 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
         if (id === "atr") return points(atr(bars, tune.atr));
         if (id === "stoch") return points(stochastic(bars, tune.stoch));
         if (id === "bb-mid" || id === "bb-up" || id === "bb-dn") {
-          const band = bollinger(values, tune.bb, tune.bbMult);
+          const band = bands??=bollinger(values, tune.bb, tune.bbMult);
           return points(id === "bb-mid" ? band.mid : id === "bb-up" ? band.upper : band.lower);
         }
         if (id === "macd" || id === "macd-s" || id === "macd-h") {
-          const line = macd(values, tune.macdFast, tune.macdSlow, tune.macdSignal);
+          const line = convergence??=macd(values, tune.macdFast, tune.macdSlow, tune.macdSignal);
           if (id === "macd") return points(line.macdLine);
           if (id === "macd-s") return points(line.signalLine);
           const data: object[] = [];
@@ -254,6 +255,7 @@ export const PriceChart = memo(forwardRef<PriceChartHandle, Props>(function Pric
 
       const paint = (next: Bar[]) => {
 
+        closeValues=undefined;bands=undefined;convergence=undefined;
         barsRef.current = next;
         if (!next.length) {
           (main as unknown as Series).setData([]);
