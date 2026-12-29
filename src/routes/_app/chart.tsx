@@ -43,13 +43,14 @@ const TOOLS: { id: ChartTool; label: string }[] = [
   { id: "move", label: "Move selected" },
 ];
 
-const PREFS_KEY = "elite-chart-prefs";
+import {readLayouts,saveLayout} from "@/lib/layouts";
+import {useCurrentUser} from "@/lib/auth/use-current-user";
 
-function readPrefs(): { frame: string; style: ChartStyle; indicators: IndicatorId[]; settings: IndicatorSettings; crosshair: boolean; grid: boolean; showDrawings: boolean } {
+function readPrefs(raw:unknown): { frame: string; style: ChartStyle; indicators: IndicatorId[]; settings: IndicatorSettings; crosshair: boolean; grid: boolean; showDrawings: boolean } {
   const base = { frame: "5m", style: "candle" as ChartStyle, indicators: [] as IndicatorId[], settings: INDICATOR_DEFAULTS, crosshair: true, grid: false, showDrawings: true };
   if (typeof window === "undefined") return base;
   try {
-    const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") as Partial<typeof base> & { settings?: Partial<IndicatorSettings> };
+    const parsed = (raw??{}) as Partial<typeof base> & { settings?: Partial<IndicatorSettings> };
     return {
       ...base,
       ...parsed,
@@ -61,9 +62,9 @@ function readPrefs(): { frame: string; style: ChartStyle; indicators: IndicatorI
   }
 }
 
-function readDrawings(symbol: string): Drawing[] {
+function readDrawings(raw:unknown): Drawing[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(`elite-draw:${symbol}`) || "[]") as Drawing[];
+    const parsed = raw as Drawing[];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -72,7 +73,28 @@ function readDrawings(symbol: string): Drawing[] {
 
 const feedClock = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
-function ChartPage() {
+function ChartPage(){
+ const user=useCurrentUser()
+ if(!user)return null
+ return <Workspace key={user.id} owner={user.id}/>
+}
+function Workspace({owner}:{owner:string}){
+ const [initial,setInitial]=useState<Record<string,unknown>|null>(null)
+ const [failed,setFailed]=useState(false)
+ const [retry,setRetry]=useState(0)
+ useEffect(()=>{let active=true;readLayouts().then(raw=>{if(active)setInitial(JSON.parse(raw))}).catch(()=>{if(active)setFailed(true)});return ()=>{active=false}},[retry])
+ if(!initial)return <div className="p-6">{failed?<button onClick={()=>{setFailed(false);setRetry(x=>x+1)}}>Could not load your charts. Retry</button>:"Loading your charts…"}</div>
+ return <Desk owner={owner} initial={initial}/>
+}
+function Desk({owner,initial}:{owner:string;initial:Record<string,unknown>}) {
+ const queue=useRef(Promise.resolve())
+ const [unsaved,setUnsaved]=useState(false)
+ const persist=useCallback((key:string,raw:unknown)=>{
+ const value=JSON.stringify(raw)
+ if(JSON.stringify(initial[key])===value)return
+ initial[key]=raw
+ queue.current=queue.current.then(async()=>{await saveLayout({data:{owner,key,value}})}).catch(()=>setUnsaved(true))
+ },[owner,initial])
   const { symbol } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { resolved, choice, setChoice } = useTheme();
@@ -102,7 +124,7 @@ function ChartPage() {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const saved = readPrefs();
+    const saved = readPrefs(initial.prefs);
     setFrame(saved.frame);
     setStyle(saved.style);
     setIndicators(saved.indicators);
@@ -115,12 +137,12 @@ function ChartPage() {
 
   useEffect(() => {
     if (!prefsReady) return;
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ frame, style, indicators, settings, crosshair, grid, showDrawings }));
+    persist("prefs",{ frame, style, indicators, settings, crosshair, grid, showDrawings });
   }, [prefsReady, frame, style, indicators, settings, crosshair, grid, showDrawings]);
 
   useEffect(() => {
     setHistory([]);
-    setDrawings(readDrawings(inst.symbol));
+    setDrawings(readDrawings(initial[inst.symbol]));
     setSelectedId(null);
     setTool("cursor");
   }, [inst.symbol]);
@@ -139,14 +161,14 @@ function ChartPage() {
   const saveDrawings = useCallback((next: Drawing[]) => {
     setHistory(prev=>[...prev.slice(-19),drawings]);
     setDrawings(next);
-    localStorage.setItem(`elite-draw:${inst.symbol}`, JSON.stringify(next));
-  }, [inst.symbol,drawings]);
+    persist(inst.symbol,next);
+  }, [inst.symbol,drawings,persist]);
 
   function undo(){
     const previous=history.at(-1);
     if(!previous) return;
     setHistory(history.slice(0,-1));setDrawings(previous);setSelectedId(null);
-    localStorage.setItem(`elite-draw:${inst.symbol}`,JSON.stringify(previous));
+    persist(inst.symbol,previous);
   }
 
   const onHover = useCallback((bar: Bar | null) => {
@@ -199,6 +221,7 @@ function ChartPage() {
 
   return (
     <main className={`chart-desk flex min-h-0 flex-col bg-bg ${focus ? "fixed inset-0 z-50 h-dvh pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "relative h-full"}`}>
+      {unsaved && <p role="alert" className="text-down">Chart changes could not all be saved. Check your connection.</p>}
       <header className="flex items-center gap-2 px-3 pt-3">
         <button type="button" onClick={() => setSheet("symbol")} className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-bg px-1.5 pr-3 shadow-[var(--shadow-dock)]">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-field text-xs font-bold text-accent">{inst.badge}</span>

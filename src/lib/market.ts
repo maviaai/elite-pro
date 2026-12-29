@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { binanceCandles } from "@/lib/binance-public";
-import { aggregateBars } from "@/lib/chart-math";
+import { aggregateBars,rsi } from "@/lib/chart-math";
 import { BINANCE_SYMBOL, findFrame, findInst, UNIVERSE } from "@/lib/universe";
 
 export type Quote = {
@@ -13,6 +13,7 @@ export type Quote = {
   price: number | null;
   changePct: number | null;
   closes?: number[];
+  volume?:number|null; rsi?:number|null; asOf?:number; marketState?:string;
 };
 
 export type Bar = { time: number; open: number; high: number; low: number; close: number; volume: number };
@@ -98,9 +99,12 @@ function feedNote(symbol: string, source: CandlePack["source"]) {
 
 async function oneQuote(inst: (typeof UNIVERSE)[number]): Promise<Quote> {
   try {
-    const body = await yahoo(inst.yahoo, "1d", "5d");
-    const { price, changePct } = readQuote(body);
-    return { ...inst, price, changePct, closes: readBars(body).map(bar => bar.close).slice(-5) };
+    const body = await yahoo(inst.yahoo, "1d", "3mo");
+    const {price,asOf,marketState}=readQuote(body)
+    const bars=readBars(body),closes=bars.map(b=>b.close)
+    const previous=body.chart?.result?.[0]?.meta?.previousClose??closes.at(-2)
+    const changePct=price!=null&&previous?(price/previous-1)*100:null
+    return {...inst,price,asOf,marketState,changePct,volume:bars.at(-1)?.volume||null,rsi:rsi(closes,14).at(-1)??null,closes:closes.slice(-5)}
   } catch {
     return { ...inst, price: null, changePct: null };
   }
