@@ -1,3 +1,4 @@
+import { applyFrame } from "./live-candles.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -160,4 +161,14 @@ test("stream freshness rejects stalled and stale exchange events", () => {
   assert.equal(streamIsFresh(START, START, START + 12_000), false);
   assert.equal(streamIsFresh(START, START - 15_000, START), false);
   assert.equal(streamIsFresh(START, START + 60_000, START), false);
+});
+
+test("frame fast path matches history reconciliation without mutating the input", () => {
+  const bars = Array.from({length:1500}, (_,i)=>({time:i+1,open:10,close:10,high:11,low:9,volume:2}));
+  for (const time of [1499,1500,1501]) {
+    const update = {...bars[0],time,close:11};
+    assert.deepEqual(applyFrame(bars,[update]),mergeHistory(bars,[update]));
+  }
+  assert.equal(bars[1499].close,10);
+  assert.equal(bars.length,1500);
 });

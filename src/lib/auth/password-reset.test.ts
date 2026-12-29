@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import {
   completeReset,
-  hashResetCode,
+  hashResetCode, verifyReset,
   issueReset,
   type ResetSql,
 } from "./password-reset-core.ts";
@@ -51,7 +51,10 @@ test("reset code replaces the password and the old password no longer matches", 
     () => completeReset(sql, email, wrongCode, "new-password-1"),
     /does not match/,
   );
-  await completeReset(sql, email, issued.devCode ?? "", "new-password-1");
+  const ticket = await verifyReset(sql,email,issued.devCode!);
+  await assert.rejects(()=>verifyReset(sql,email,issued.devCode!), /Invalid/);
+  await completeReset(sql, email, ticket, "new-password-1");
+  await assert.rejects(()=>completeReset(sql,email,ticket,"second-password"), /expired/);
 
   const rows = await sql<{ password: string }>`
     select password from "account" where "userId" = ${id} and "providerId" = 'credential'

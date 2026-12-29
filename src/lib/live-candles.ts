@@ -199,3 +199,16 @@ export function streamIsFresh(
     lastEvent - now < 5000
   );
 }
+
+// An exchange frame normally changes only the tail of the sorted series.
+export function applyFrame(history: Bar[], updates: Bar[]) {
+  if (updates.length !== 1) return mergeHistory(history, updates);
+  const bar = updates[0];
+  if (!validBar(bar)) return history;
+  const last = history.at(-1);
+  if (last && bar.time < last.time) return mergeHistory(history, updates);
+  const next = history.slice(history.length >= MAX_CHART_BARS && last?.time !== bar.time ? 1 : 0);
+  if (last?.time === bar.time) next[next.length - 1] = bar;
+  else next.push(bar);
+  return next;
+}

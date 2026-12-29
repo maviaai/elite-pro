@@ -7,7 +7,7 @@ import {
   CandlestickChart,
   Compass,
   HelpCircle,
-  Home,
+  Bookmark,
   Inbox,
   LogOut,
   Menu,
@@ -33,6 +33,7 @@ type Destination =
   | "/profile"
   | "/alerts"
   | "/journal"
+  | "/paper"
   | "/risk"
   | "/inbox"
   | "/settings"
@@ -45,7 +46,7 @@ type NavItem = {
 };
 
 const DESK: NavItem[] = [
-  { to: "/", label: "Overview", icon: Home },
+  { to: "/", label: "Watchlist", icon: Bookmark },
   { to: "/explore", label: "Markets", icon: Compass },
   {
     to: "/chart",
@@ -57,6 +58,7 @@ const DESK: NavItem[] = [
   { to: "/community", label: "Community", icon: Users },
 ];
 const TOOLS: NavItem[] = [
+  { to: "/paper", label: "Paper trading", icon: CandlestickChart },
   { to: "/alerts", label: "Price alerts", icon: Bell },
   { to: "/journal", label: "Trade journal", icon: BookOpen },
   { to: "/risk", label: "Risk calculator", icon: Calculator },
@@ -67,19 +69,23 @@ const ACCOUNT: NavItem[] = [
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/help", label: "Help center", icon: HelpCircle },
 ];
-const DOCK = [DESK[0], DESK[1], DESK[2], DESK[3], ACCOUNT[0]];
+const DOCK = [
+  DESK[0],
+  { ...DESK[2], label: "Chart" },
+  { ...DESK[1], label: "Explore" },
+  DESK[4],
+];
 
 function Brand() {
   return (
     <Link to="/" className="flex min-w-0 items-center gap-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-bg shadow-sm">
-        <CandlestickChart className="size-6" strokeWidth={2.2} />
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-accent text-bg shadow-sm">
+        <img src="/__grok/icon-192.png" className="size-7" alt="" />
       </span>
       <span className="min-w-0">
         <span className="block text-base font-bold tracking-tight">
-          ELITE PRO
+          Elite Pro Trading
         </span>
-        <span className="block text-xs text-muted">Trading desk</span>
       </span>
     </Link>
   );
@@ -145,6 +151,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const user = useCurrentUser();
   const { resolved, setChoice } = useTheme();
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const check = () => setOffline(!navigator.onLine);
+    check();
+    window.addEventListener("online", check);
+    window.addEventListener("offline", check);
+    return () => {
+      window.removeEventListener("online", check);
+      window.removeEventListener("offline", check);
+    };
+  }, []);
   const [menu, setMenu] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
@@ -227,7 +244,10 @@ export function Shell({ children }: { children: ReactNode }) {
         {accountFooter}
       </aside>
       <div className={`flex min-w-0 flex-1 flex-col ${chart ? "min-h-0" : ""}`}>
-        <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 lg:px-8">
+        <header
+          hidden={chart}
+          className="desk-header flex h-[56px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 lg:px-8"
+        >
           <div className="lg:hidden">
             <Brand />
           </div>
@@ -269,7 +289,17 @@ export function Shell({ children }: { children: ReactNode }) {
               className="flex items-center gap-2 rounded-xl border border-line px-2 py-1.5 hover:bg-field"
             >
               <span className="grid size-7 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
-                {profileName[0]?.toUpperCase()}
+                {user?.profileImageUrl?.startsWith(
+                  "data:image/jpeg;base64,",
+                ) ? (
+                  <img
+                    className="size-7 rounded-full"
+                    src={user.profileImageUrl}
+                    alt=""
+                  />
+                ) : (
+                  profileName[0]?.toUpperCase()
+                )}
               </span>
               <span className="hidden max-w-32 truncate text-sm font-medium sm:block">
                 {profileName}
@@ -285,13 +315,22 @@ export function Shell({ children }: { children: ReactNode }) {
               : "mx-auto w-full max-w-[1440px] flex-1 pb-24 lg:pb-10"
           }
         >
+          {offline && (
+            <div
+              role="status"
+              className="fixed top-0 inset-x-0 z-[70] bg-ink p-2 text-center text-sm text-bg"
+            >
+              Offline · Prices may be out of date
+            </div>
+          )}
           {children}
         </div>
         <nav
           className={`z-30 shrink-0 border-t border-line bg-surface px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1 lg:hidden ${chart ? "relative" : "fixed inset-x-0 bottom-0"}`}
           aria-label="Primary"
+          data-dock="elite"
         >
-          <div className="mx-auto grid max-w-lg grid-cols-6 gap-1">
+          <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
             {DOCK.map(({ to, label, icon: Icon, search }) => (
               <Link
                 key={to}
@@ -301,7 +340,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-[10px] font-medium ${path === to ? "bg-accent-soft text-accent" : "text-muted"}`}
               >
                 <Icon className="size-5" />
-                <span>{to === "/" ? "Home" : label}</span>
+                <span>{to === "/community" ? "Ideas" : label}</span>
               </Link>
             ))}
             <button
@@ -311,7 +350,7 @@ export function Shell({ children }: { children: ReactNode }) {
               className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-medium text-muted"
             >
               <Menu className="size-5" />
-              More
+              Menu
             </button>
           </div>
         </nav>

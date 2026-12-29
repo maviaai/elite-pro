@@ -1,3 +1,4 @@
+import { deliveryAvailable } from "./delivery";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -12,24 +13,41 @@ function cleanUser(raw: string) {
     .slice(0, 20);
 }
 
-export const claimUsername = createServerFn({ method: "POST" })
+export const saveIdentity = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((raw: string) => cleanUser(raw))
-  .handler(async ({ context, data }) => {
+  .validator(
+    (v: { owner: string; name: string; username: string; avatar?: string }) => {
+      const name = v.name.trim(),
+        username = cleanUser(v.username);
+      if (
+        name.length < 2 ||
+        name.length > 60 ||
+        username !== v.username.trim().toLowerCase()
+      )
+        throw Error("Invalid details");
+      if (
+        v.avatar !== undefined &&
+        (typeof v.avatar !== "string" ||
+          v.avatar.length > 65000 ||
+          (v.avatar !== "" &&
+            !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(v.avatar)))
+      )
+        throw Error("Invalid picture");
+      return { ...v, name, username };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    if (data.owner !== context.userId) throw Error("Account changed");
     const sql = await getSql();
-    if (!data) {
-      await sql`insert into profiles (user_id) values (${context.userId}) on conflict (user_id) do nothing`;
-      return { username: null as string | null };
-    }
-    const taken = await sql<{ user_id: string }>`
-      select user_id from profiles where lower(username) = ${data} and user_id <> ${context.userId} limit 1
-    `;
-    if (taken.length) throw new Error("That username is already taken");
-    await sql`
-      insert into profiles (user_id, username) values (${context.userId}, ${data})
-      on conflict (user_id) do update set username = ${data}
-    `;
-    return { username: data };
+    // Update both records together. A username collision rolls back name and photo too.
+    const rows = await sql`with changed as (
+ update "user" set name=${data.name}, "updatedAt"=now(),
+ image=case when ${data.avatar !== undefined} then ${data.avatar || null} else image end
+ where id=${context.userId} returning id)
+ insert into profiles(user_id,username) select id,${data.username || null} from changed
+ on conflict(user_id) do update set username=excluded.username returning user_id`;
+    if (!rows.length) throw Error("Account unavailable");
+    return { ok: true };
   });
 
 export const getDeskProfile = createServerFn({ method: "GET" })
@@ -59,7 +77,7 @@ export const getDeskProfile = createServerFn({ method: "GET" })
       username: row?.username ?? null,
       timezone: row?.timezone ?? "UTC",
       language: row?.language ?? "en",
-      theme: row?.theme ?? "system",
+      theme: row?.theme ?? null,
       createdAt: row?.created_at ?? null,
       emailVerified: Boolean(row?.verified),
       providers: accounts.map((account) => account.providerId),
@@ -91,6 +109,18 @@ export const saveDeskPrefs = createServerFn({ method: "POST" })
     return data;
   });
 
+export const saveTheme = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((v: { id: string; theme: string }) => v)
+  .handler(async ({ context, data }) => {
+    if (
+      data.id !== context.userId ||
+      !["dark", "light", "system"].includes(data.theme)
+    )
+      throw Error("Invalid preference");
+    const sql = await getSql();
+    await sql`update profiles set theme=${data.theme} where user_id=${context.userId}`;
+  });
 async function ensureWatch(userId: string) {
   const sql = await getSql();
   await sql`
@@ -116,7 +146,7 @@ export const listWatch = createServerFn({ method: "GET" })
     return sql<{ id: number; list_name: string; symbol: string }>`
       select id, list_name, symbol from watch_items
       where user_id = ${context.userId}
-      order by list_name, id
+      order by list_name, rank_index nulls last, id
     `;
   });
 
@@ -158,6 +188,8 @@ export type IdeaRow = {
   likes: number;
   comments: number;
   liked: boolean;
+  following: boolean;
+  mine: boolean;
 };
 
 function flag(value: unknown) {
@@ -177,8 +209,11 @@ export const listIdeas = createServerFn({ method: "GET" })
       likes: number;
       comments: number;
       liked: unknown;
+      following: boolean;
+      mine: boolean;
     }>`
-      select i.id, i.author, i.symbol, i.body, i.created_at,
+      select exists(select 1 from desk_follows f where f.follower=${context.userId} and f.author=i.user_id) as following,
+      i.user_id=${context.userId} as mine,i.id, i.author, i.symbol, i.body, i.created_at,
         (select count(*)::int from idea_likes l where l.idea_id = i.id) as likes,
         (select count(*)::int from idea_comments c where c.idea_id = i.id) as comments,
         exists(select 1 from idea_likes l where l.idea_id = i.id and l.user_id = ${context.userId}) as liked
@@ -195,9 +230,25 @@ export const listIdeas = createServerFn({ method: "GET" })
       likes: Number(row.likes ?? 0),
       comments: Number(row.comments ?? 0),
       liked: flag(row.liked),
+      following: row.following,
+      mine: row.mine,
     }));
   });
 
+export const followAuthor = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((v: { idea: number; follow: boolean }) => {
+    if (!Number.isSafeInteger(v.idea) || typeof v.follow !== "boolean")
+      throw Error("Invalid idea");
+    return v;
+  })
+  .handler(async ({ data, context }) => {
+    const sql = await getSql();
+    if (data.follow)
+      await sql`insert into desk_follows(follower,author) select ${context.userId},user_id from ideas where id=${data.idea} and user_id<>${context.userId} on conflict do nothing`;
+    else
+      await sql`delete from desk_follows where follower=${context.userId} and author=(select user_id from ideas where id=${data.idea})`;
+  });
 export const postIdea = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { symbol: string; body: string }) => ({
@@ -317,8 +368,10 @@ export const listAlerts = createServerFn({ method: "GET" })
       symbol: string;
       target: string;
       direction: string;
+      metric: string;
+      delivery: string;
     }>`
-      select id, symbol, target::text as target, direction from alerts
+      select id, symbol, target::text as target, direction,metric,case when emailed_at is not null then 'Sent' when email_enabled then 'Email pending' else '' end as delivery from alerts
       where user_id = ${context.userId} order by id desc
     `;
     return rows.map((row) => ({ ...row, target: Number(row.target) }));
@@ -327,20 +380,32 @@ export const listAlerts = createServerFn({ method: "GET" })
 export const addAlert = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(
-    (input: { symbol: string; target: number; direction: string }) => ({
+    (input: {
+      symbol: string;
+      target: number;
+      direction: string;
+      metric?: string;
+      email?: boolean;
+    }) => ({
       symbol: String(input?.symbol ?? "").toUpperCase(),
       target: Number(input?.target),
+      email: input?.email === true,
+      metric: input?.metric === "rsi" ? "rsi" : "price",
       direction: input?.direction === "below" ? "below" : "above",
     }),
   )
   .handler(async ({ context, data }) => {
     if (!findInst(data.symbol)) throw new Error("Choose a symbol");
+    if (data.email && !(await deliveryAvailable()))
+      throw Error("Email notifications unavailable");
+    if (data.metric === "rsi" && data.target > 100)
+      throw Error("RSI must be at most 100");
     if (!Number.isFinite(data.target) || data.target <= 0)
       throw new Error("Enter a price");
     const sql = await getSql();
     await sql`
-      insert into alerts (user_id, symbol, target, direction)
-      values (${context.userId}, ${data.symbol}, ${data.target}, ${data.direction})
+      insert into alerts (user_id, symbol, target, direction,metric,email_enabled)
+      values (${context.userId}, ${data.symbol}, ${data.target}, ${data.direction},${data.metric},${data.email})
     `;
     return { ok: true };
   });
@@ -389,4 +454,22 @@ export const addJournal = createServerFn({ method: "POST" })
     const sql = await getSql();
     await sql`insert into journal (user_id, symbol, note) values (${context.userId}, ${data.symbol}, ${data.note})`;
     return { ok: true };
+  });
+
+export const reorderWatch = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { ids: number[]; list: string }) => {
+    if (
+      !Array.isArray(input.ids) ||
+      input.ids.length > 100 ||
+      !input.ids.every(Number.isSafeInteger) ||
+      typeof input.list !== "string"
+    )
+      throw Error("Invalid list");
+    return input;
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await sql`update watch_items w set rank_index=s.n::int from jsonb_array_elements_text(${JSON.stringify(data.ids)}::jsonb) with ordinality s(id,n)
+ where w.user_id=${context.userId} and w.list_name=${data.list} and w.id=s.id::bigint`;
   });

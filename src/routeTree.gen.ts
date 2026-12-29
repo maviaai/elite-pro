@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as ForgotRouteImport } from './routes/forgot'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PoliciesRouteImport } from './routes/policies'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
@@ -22,9 +23,11 @@ import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppJournalRouteImport } from './routes/_app/journal'
 import { Route as AppNewsRouteImport } from './routes/_app/news'
+import { Route as AppPaperRouteImport } from './routes/_app/paper'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppRiskRouteImport } from './routes/_app/risk'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as ApiAlertCheckRouteImport } from './routes/api/alert-check'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AppRoute = AppRouteImport.update({
@@ -39,6 +42,11 @@ const ForgotRoute = ForgotRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PoliciesRoute = PoliciesRouteImport.update({
+  id: '/policies',
+  path: '/policies',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -91,6 +99,11 @@ const AppNewsRoute = AppNewsRouteImport.update({
   path: '/news',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPaperRoute = AppPaperRouteImport.update({
+  id: '/paper',
+  path: '/paper',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -106,6 +119,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiAlertCheckRoute = ApiAlertCheckRouteImport.update({
+  id: '/api/alert-check',
+  path: '/api/alert-check',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -116,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/forgot': typeof ForgotRoute
   '/login': typeof LoginRoute
+  '/policies': typeof PoliciesRoute
   '/register': typeof RegisterRoute
   '/alerts': typeof AppAlertsRoute
   '/chart': typeof AppChartRoute
@@ -125,14 +144,17 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AppInboxRoute
   '/journal': typeof AppJournalRoute
   '/news': typeof AppNewsRoute
+  '/paper': typeof AppPaperRoute
   '/profile': typeof AppProfileRoute
   '/risk': typeof AppRiskRoute
   '/settings': typeof AppSettingsRoute
+  '/api/alert-check': typeof ApiAlertCheckRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/forgot': typeof ForgotRoute
   '/login': typeof LoginRoute
+  '/policies': typeof PoliciesRoute
   '/register': typeof RegisterRoute
   '/alerts': typeof AppAlertsRoute
   '/chart': typeof AppChartRoute
@@ -142,9 +164,11 @@ export interface FileRoutesByTo {
   '/inbox': typeof AppInboxRoute
   '/journal': typeof AppJournalRoute
   '/news': typeof AppNewsRoute
+  '/paper': typeof AppPaperRoute
   '/profile': typeof AppProfileRoute
   '/risk': typeof AppRiskRoute
   '/settings': typeof AppSettingsRoute
+  '/api/alert-check': typeof ApiAlertCheckRoute
   '/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -153,6 +177,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/forgot': typeof ForgotRoute
   '/login': typeof LoginRoute
+  '/policies': typeof PoliciesRoute
   '/register': typeof RegisterRoute
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/chart': typeof AppChartRoute
@@ -162,9 +187,11 @@ export interface FileRoutesById {
   '/_app/inbox': typeof AppInboxRoute
   '/_app/journal': typeof AppJournalRoute
   '/_app/news': typeof AppNewsRoute
+  '/_app/paper': typeof AppPaperRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/risk': typeof AppRiskRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/api/alert-check': typeof ApiAlertCheckRoute
   '/_app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -174,6 +201,7 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot'
     | '/login'
+    | '/policies'
     | '/register'
     | '/alerts'
     | '/chart'
@@ -183,14 +211,17 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/journal'
     | '/news'
+    | '/paper'
     | '/profile'
     | '/risk'
     | '/settings'
+    | '/api/alert-check'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot'
     | '/login'
+    | '/policies'
     | '/register'
     | '/alerts'
     | '/chart'
@@ -200,9 +231,11 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/journal'
     | '/news'
+    | '/paper'
     | '/profile'
     | '/risk'
     | '/settings'
+    | '/api/alert-check'
     | '/'
     | '/api/auth/$'
   id:
@@ -210,6 +243,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/forgot'
     | '/login'
+    | '/policies'
     | '/register'
     | '/_app/alerts'
     | '/_app/chart'
@@ -219,9 +253,11 @@ export interface FileRouteTypes {
     | '/_app/inbox'
     | '/_app/journal'
     | '/_app/news'
+    | '/_app/paper'
     | '/_app/profile'
     | '/_app/risk'
     | '/_app/settings'
+    | '/api/alert-check'
     | '/_app/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -230,7 +266,9 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   ForgotRoute: typeof ForgotRoute
   LoginRoute: typeof LoginRoute
+  PoliciesRoute: typeof PoliciesRoute
   RegisterRoute: typeof RegisterRoute
+  ApiAlertCheckRoute: typeof ApiAlertCheckRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -255,6 +293,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/policies': {
+      id: '/policies'
+      path: '/policies'
+      fullPath: '/policies'
+      preLoaderRoute: typeof PoliciesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -327,6 +372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNewsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/paper': {
+      id: '/_app/paper'
+      path: '/paper'
+      fullPath: '/paper'
+      preLoaderRoute: typeof AppPaperRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/profile': {
       id: '/_app/profile'
       path: '/profile'
@@ -348,6 +400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/alert-check': {
+      id: '/api/alert-check'
+      path: '/api/alert-check'
+      fullPath: '/api/alert-check'
+      preLoaderRoute: typeof ApiAlertCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -367,6 +426,7 @@ interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRoute
   AppJournalRoute: typeof AppJournalRoute
   AppNewsRoute: typeof AppNewsRoute
+  AppPaperRoute: typeof AppPaperRoute
   AppProfileRoute: typeof AppProfileRoute
   AppRiskRoute: typeof AppRiskRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -382,6 +442,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRoute,
   AppJournalRoute: AppJournalRoute,
   AppNewsRoute: AppNewsRoute,
+  AppPaperRoute: AppPaperRoute,
   AppProfileRoute: AppProfileRoute,
   AppRiskRoute: AppRiskRoute,
   AppSettingsRoute: AppSettingsRoute,
@@ -394,7 +455,9 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   ForgotRoute: ForgotRoute,
   LoginRoute: LoginRoute,
+  PoliciesRoute: PoliciesRoute,
   RegisterRoute: RegisterRoute,
+  ApiAlertCheckRoute: ApiAlertCheckRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

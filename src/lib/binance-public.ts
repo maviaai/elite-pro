@@ -64,6 +64,6 @@ export async function binanceCandles(
     delayed: false,
     marketState: "REGULAR",
     note: `Binance spot · ${pair}`,
-    asOf: Number(ticker?.closeTime) || Date.now(),
+    asOf: Number(ticker?.closeTime) || 0,
   };
 }

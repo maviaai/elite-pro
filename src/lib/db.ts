@@ -166,6 +166,10 @@ async function createPgliteSql(): Promise<Sql> {
     .then(migrate);
   globalRef.__pgliteMigrateChain__ = pass;
   await pass;
+  if (!process.env.VERCEL && process.env.VITE_AUTH_ENABLED==="false") {
+    // The explicitly disabled local sandbox still needs an owner for its FK rows.
+    await pg.exec(`insert into "user"(id,name,email,"emailVerified") values ('dev-user','Local sandbox','dev@example.invalid',false) on conflict(id) do nothing`);
+  }
 
   return toSql(async <T>(text: string, params: unknown[]) => {
     const result = await pg.query<T>(text, params);

@@ -1,3 +1,4 @@
+import { deliveryAvailable } from "@/lib/delivery";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { addAlert, listAlerts, removeAlert } from "@/lib/account";
@@ -10,12 +11,23 @@ export const Route = createFileRoute("/_app/alerts")({ component: AlertsPage });
 
 function AlertsPage() {
   const [rows, setRows] = useState<
-    { id: number; symbol: string; target: number; direction: string }[]
+    {
+      id: number;
+      symbol: string;
+      target: number;
+      direction: string;
+      metric: string;
+      delivery: string;
+    }[]
   >([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [symbol, setSymbol] = useState("XAUUSD");
+  const [available, allow] = useState(false),
+    [email, toggle] = useState(false);
+  const [metric, setMetric] = useState("price");
   const [target, setTarget] = useState("");
   const [direction, setDirection] = useState("above");
+  const [saving, save] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
@@ -23,20 +35,30 @@ function AlertsPage() {
   }
 
   useEffect(() => {
-    reload().catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : "Could not load alerts"),
-    );
-    getQuotes()
-      .then(setQuotes)
-      .catch(() => setQuotes([]));
+    deliveryAvailable()
+      .then(allow)
+      .catch(() => allow(false));
+    reload().catch(() => setError("Could not load alerts"));
+    const refresh = () =>
+      !document.hidden &&
+      getQuotes()
+        .then(setQuotes)
+        .catch(() => setQuotes([]));
+    void refresh();
+    const id = setInterval(refresh, 30000);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.removeEventListener("online", refresh);
+      clearInterval(id);
+    };
   }, []);
 
   return (
     <main className="rise px-5 pt-8">
-      <PageTitle>Price alerts</PageTitle>
+      <PageTitle>Market alerts</PageTitle>
       <p className="mt-2 text-sm text-muted">
-        Targets are checked against the latest retrieved quote while this page
-        is open. Push notifications are not enabled.
+        Checks delayed snapshots every 30 seconds while open. Gold uses futures.{" "}
+        {!available && "Background delivery is unavailable for this account."}
       </p>
       <div className="mt-5 space-y-2">
         <select
@@ -58,28 +80,58 @@ function AlertsPage() {
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select>
+        <select
+          aria-label="Alert metric"
+          className={fieldClass}
+          value={metric}
+          onChange={(e) => setMetric(e.target.value)}
+        >
+          <option value="price">Price</option>
+          <option value="rsi">Daily RSI (14)</option>
+        </select>
         <input
           className={fieldClass}
           inputMode="decimal"
-          placeholder="Price"
+          placeholder={metric === "price" ? "Price" : "RSI threshold"}
           value={target}
           onChange={(e) => setTarget(e.target.value)}
         />
+        {available && (
+          <label className="block p-2">
+            <input
+              type="checkbox"
+              checked={email}
+              onChange={(e) => toggle(e.target.checked)}
+            />{" "}
+            Email me once when triggered
+          </label>
+        )}
         {error && <p className="text-sm text-down">{error}</p>}
         <button
           type="button"
           className="h-12 w-full rounded-2xl bg-accent text-sm font-medium text-bg"
+          disabled={saving || !target || Number(target) <= 0}
           onClick={() => {
+            if (saving) return;
+            save(true);
+            setError(null);
             void addAlert({
-              data: { symbol, target: Number(target), direction },
+              data: {
+                symbol,
+                email,
+                metric,
+                target: Number(target),
+                direction,
+              },
             })
               .then(() => {
                 setTarget("");
                 return reload();
               })
-              .catch((err: unknown) =>
-                setError(err instanceof Error ? err.message : "Could not save"),
-              );
+              .catch(() =>
+                setError("Could not save. Check your target and plan limit."),
+              )
+              .finally(() => save(false));
           }}
         >
           Save alert
@@ -88,7 +140,9 @@ function AlertsPage() {
       <div className="mt-6">
         {rows.map((row) => {
           const price =
-            quotes.find((quote) => quote.symbol === row.symbol)?.price ?? null;
+            quotes.find((quote) => quote.symbol === row.symbol)?.[
+              row.metric === "rsi" ? "rsi" : "price"
+            ] ?? null;
           const hit =
             price != null &&
             (row.direction === "above"
@@ -101,11 +155,14 @@ function AlertsPage() {
             >
               <span>
                 <span className="font-semibold">{row.symbol}</span>{" "}
-                {row.direction} {fmtPx(row.target)}
+                {row.metric === "rsi" ? "RSI" : "Price"} {row.direction}{" "}
+                {fmtPx(row.target)} {row.delivery}
                 <span className="mt-1 block text-muted">
-                  {hit
-                    ? "Triggered on the latest print"
-                    : `Last print ${fmtPx(price)}`}
+                  {price == null
+                    ? "Unavailable"
+                    : hit
+                      ? "Triggered on the latest print"
+                      : `Last print ${fmtPx(price)}`}
                 </span>
               </span>
               <button

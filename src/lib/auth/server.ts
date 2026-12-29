@@ -1,36 +1,6 @@
-/**
- * Self-hosted Better Auth for THIS app (server-only).
- *
- * Pre-wired for live preview + deploy — do not rewrite this file. To enable
- * local email/password, flip the flag in `./email-password` only (see auth skill).
- *
- * The app runs its own Better Auth at `/api/auth/*`, so the session cookie stays
- * on this app's own origin. Sign-in federates to the shared **Grok auth broker**
- * (`GROK_AUTH_ISSUER`) via the `genericOAuth` plugin — the broker brokers the
- * upstream sign-in methods (Google, X, …) and holds their shared secrets; this
- * app only holds its own client id/secret and names the upstream it wants via
- * each provider's `idp` hint.
- *
- * Tri-mode:
- *   - Deployed: the deployer injects a per-app `GROK_AUTH_*` + `BETTER_AUTH_URL`
- *     + `DATABASE_URL`, so real federated auth is persisted in Postgres.
- *   - Sandbox live preview: no injection -> falls back to the shared **preview
- *     client** (`./preview`) and derives the preview's `https://*.grok-sandbox.com`
- *     origin from the request, so real sign-in works (no demo users). Sessions
- *     and identities persist in the embedded PGLite DB (same DB as app data);
- *     the process restart wipes both. Live-preview iframe clients use a bearer
- *     token (partitioned cookies) — see `client.ts`.
- *   - Off (`VITE_AUTH_ENABLED=false`, the shipped default): no providers;
- *     `requireUserId` resolves a dev user with no database configured, and
- *     throws fail-closed once `DATABASE_URL` is set (see `verify.server.ts`).
- *
- * NEVER import this from client code — it pulls in `pg` + the preview secret +
- * server-only Better Auth internals. The client uses `@/lib/auth/client`;
- * components read the user via `@/lib/auth/use-current-user`; server functions get
- * a verified id via `@/lib/auth/middleware`.
- */
+/** Server-only Better Auth. Hosted providers require explicit configuration. */
 import { betterAuth } from "better-auth";
-import { bearer, genericOAuth } from "better-auth/plugins";
+import { bearer, genericOAuth, twoFactor } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
@@ -41,12 +11,7 @@ import { emailAndPasswordEnabled } from "./email-password";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { pgliteDialect } from "./pglite-dialect";
-import {
-  GROK_ISSUER_DEFAULT,
-  PREVIEW_ALLOWED_HOSTS,
-  PREVIEW_CLIENT_ID,
-  PREVIEW_CLIENT_SECRET,
-} from "./preview";
+import { GROK_ISSUER_DEFAULT, PREVIEW_ALLOWED_HOSTS } from "./preview";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads.
 void ensureDbReady().catch(() => undefined);
@@ -75,16 +40,10 @@ const env = (key: string): string | undefined => {
 // provisions auth; set it to "false" to force auth off everywhere (dev user).
 const authDisabled = env("VITE_AUTH_ENABLED") === "false";
 
-// Broker federation creds: the deployer injects a per-app client when deployed;
-// otherwise fall back to the shared live-preview client, which the broker accepts
-// for any `*.grok-sandbox.com` callback (see `./preview`).
 const grokIssuer = env("GROK_AUTH_ISSUER") ?? GROK_ISSUER_DEFAULT;
 const hosted = Boolean(env("VERCEL"));
-const grokClientId =
-  env("GROK_AUTH_CLIENT_ID") ?? (!hosted ? PREVIEW_CLIENT_ID : undefined);
-const grokClientSecret =
-  env("GROK_AUTH_CLIENT_SECRET") ??
-  (!hosted ? PREVIEW_CLIENT_SECRET : undefined);
+const grokClientId = env("GROK_AUTH_CLIENT_ID");
+const grokClientSecret = env("GROK_AUTH_CLIENT_SECRET");
 const oauthConfigured =
   !authDisabled && Boolean(grokClientId && grokClientSecret);
 
@@ -197,7 +156,66 @@ if (hosted && env("VERCEL_ENV") === "production" && !configuredSecret) {
   );
 }
 
+const twitterId = env("TWITTER_CLIENT_ID"),
+  twitterSecret = env("TWITTER_CLIENT_SECRET");
+const mailKey = env("RESEND_API_KEY"),
+  mailFrom = env("EMAIL_FROM");
+const googleId = env("GOOGLE_CLIENT_ID");
+const googleSecret = env("GOOGLE_CLIENT_SECRET");
 export const auth = betterAuth({
+  user: { deleteUser: { enabled: true } },
+  rateLimit: {
+    enabled: hosted,
+    storage: "database",
+    window: 60,
+    max: 100,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 6 },
+      "/sign-up/email": { window: 60, max: 5 },
+      "/send-verification-email": { window: 300, max: 3 },
+    },
+  },
+  emailVerification:
+    mailKey && mailFrom
+      ? {
+          sendOnSignUp: true,
+          expiresIn: 3600,
+          async sendVerificationEmail({ user, url }) {
+            const response = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                Authorization: "Bearer " + mailKey,
+                "Content-Type": "application/json",
+              },
+              signal: AbortSignal.timeout(10000),
+              body: JSON.stringify({
+                from: mailFrom,
+                to: [user.email],
+                subject: "Verify your Elite Pro Trading email",
+                text:
+                  "Confirm your email within one hour by opening this link: " +
+                  url,
+              }),
+            });
+            if (!response.ok)
+              throw new Error("Verification delivery unavailable");
+          },
+        }
+      : undefined,
+  socialProviders: {
+    ...(twitterId && twitterSecret
+      ? { twitter: { clientId: twitterId, clientSecret: twitterSecret } }
+      : {}),
+    ...(googleId && googleSecret
+      ? {
+          google: {
+            clientId: googleId,
+            clientSecret: googleSecret,
+            prompt: "select_account",
+          },
+        }
+      : {}),
+  },
   baseURL,
   // Deployed apps inject BETTER_AUTH_SECRET. Preview: process-stable secret on
   // globalThis so HMR doesn't invalidate PGLite-backed sessions (see above).
@@ -225,7 +243,7 @@ export const auth = betterAuth({
       ],
       // X's synthetic email is never "verified", so don't gate linking on the
       // local user's email-verified state.
-      requireLocalEmailVerified: false,
+      requireLocalEmailVerified: true,
     },
   },
 
@@ -233,7 +251,12 @@ export const auth = betterAuth({
   // (incl. the client's `/get-session`) skip the DB — this shrinks the "loading"
   // window and reduces auth flicker. See the `auth` skill for the full
   // flicker-prevention guidance (gate on `isPending`; SSR the session).
-  session: { cookieCache: { enabled: !hosted, maxAge: 300 } },
+  session: {
+    freshAge: 300,
+    expiresIn: 60 * 60 * 24 * 30,
+    updateAge: 86400,
+    cookieCache: { enabled: false, maxAge: 300 },
+  },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
   ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
@@ -257,6 +280,7 @@ export const auth = betterAuth({
   },
 
   plugins: [
+    twoFactor({ issuer: "Elite Pro Trading" }),
     gateIdentitySessions(),
 
     // One genericOAuth provider per upstream (when auth is on), all federating

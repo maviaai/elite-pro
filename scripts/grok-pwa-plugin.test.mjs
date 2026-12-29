@@ -27,11 +27,13 @@ test("injects before </head>", () => {
   );
   assert.match(out, /rel="manifest"/);
   assert.match(out, /apple-touch-icon/);
-  assert.match(out, /grok-app-builder\/extensions\.js/);
+  assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
   assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
 });
 
-test("injects the extensions script without a project id", () => {
+test("injects the extensions script without a project id", (t) => {
+  const prior=process.env.VITE_GROK_EXTENSIONS;process.env.VITE_GROK_EXTENSIONS="1";
+  t.after(()=>{if(prior===undefined)delete process.env.VITE_GROK_EXTENSIONS;else process.env.VITE_GROK_EXTENSIONS=prior});
   const out = injectGrokPwaHead("<html><head></head></html>", {
     appName: "Demo",
     projectId: "",
@@ -45,7 +47,9 @@ test("injects the extensions script without a project id", () => {
   assert.doesNotMatch(out, /property="grok:app_id"/);
 });
 
-test("injects project id on the script and meta when provided", () => {
+test("injects project id on the script and meta when provided", (t) => {
+  const prior=process.env.VITE_GROK_EXTENSIONS;process.env.VITE_GROK_EXTENSIONS="1";
+  t.after(()=>{if(prior===undefined)delete process.env.VITE_GROK_EXTENSIONS;else process.env.VITE_GROK_EXTENSIONS=prior});
   const out = injectGrokPwaHead("<html><head></head></html>", {
     appName: "Demo",
     projectId: "proj-123",
@@ -479,7 +483,9 @@ test("keeps the extensions script on commercial when the deployer enables it", (
   }
 });
 
-test("does not duplicate the extensions script", () => {
+test("does not duplicate the extensions script", (t) => {
+  const prior=process.env.VITE_GROK_EXTENSIONS;process.env.VITE_GROK_EXTENSIONS="1";
+  t.after(()=>{if(prior===undefined)delete process.env.VITE_GROK_EXTENSIONS;else process.env.VITE_GROK_EXTENSIONS=prior});
   const ctx = { appName: "Demo", projectId: "proj-123" };
   const once = injectGrokPwaHead("<html><head></head></html>", ctx);
   const twice = injectGrokPwaHead(once, ctx);

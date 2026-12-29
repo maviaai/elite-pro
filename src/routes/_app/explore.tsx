@@ -1,3 +1,4 @@
+import { Reader } from "@/components/reader";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
@@ -14,6 +15,7 @@ import { Badge, PageTitle } from "@/components/bits";
 const CHIPS = [
   "News",
   "Calendar",
+  "Movers",
   "Brokers",
   "Stocks",
   "Crypto",
@@ -34,6 +36,7 @@ function ExplorePage() {
 
   useEffect(() => {
     const load = () => {
+      if (document.hidden) return;
       getQuotes()
         .then((rows) => {
           setQuotes(rows);
@@ -45,6 +48,7 @@ function ExplorePage() {
         });
     };
     load();
+    window.addEventListener("online", load);
     const timer = window.setInterval(load, 30_000);
     getBriefing()
       .then((brief) => {
@@ -55,14 +59,25 @@ function ExplorePage() {
         setNews([]);
         setCalendar([]);
       });
-    return () => window.clearInterval(timer);
+    return () => {
+      window.removeEventListener("online", load);
+      window.clearInterval(timer);
+    };
   }, []);
 
   const needle = query.trim().toLowerCase();
   const cards = EXPLORE_CARDS.map((symbol) =>
     (quotes ?? []).find((row) => row.symbol === symbol),
   ).filter((row): row is Quote => Boolean(row));
-  const filtered = (quotes ?? []).filter((row) => {
+  const catalog: Quote[] = UNIVERSE.map(
+    (inst) =>
+      quotes?.find((row) => row.symbol === inst.symbol) ?? {
+        ...inst,
+        price: null,
+        changePct: null,
+      },
+  );
+  const filtered = catalog.filter((row) => {
     if (needle)
       return `${row.symbol} ${row.name} ${row.title}`
         .toLowerCase()
@@ -83,6 +98,10 @@ function ExplorePage() {
   return (
     <main className="rise px-5 pt-8">
       <PageTitle>Markets</PageTitle>
+      <p className="mt-1 text-xs text-muted">
+        Delayed public quotes · Gold uses futures
+      </p>
+      <Reader />
       <input
         className="mt-5 h-12 w-full rounded-2xl bg-field px-4 text-base outline-none placeholder:text-muted"
         aria-label="Search symbols"
@@ -99,13 +118,16 @@ function ExplorePage() {
           shown.
         </p>
       )}
-      <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="mt-4 flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none]">
         {CHIPS.map((item) => (
           <button
             key={item}
             type="button"
-            onClick={() => setChip(item)}
-            className={`h-11 rounded-2xl text-sm font-medium ${chip === item ? "bg-ink text-bg" : "bg-field"}`}
+            onClick={() => {
+              setQuery("");
+              setChip(item);
+            }}
+            className={`min-h-12 shrink-0 border-b-2 text-sm font-medium ${chip === item ? "text-accent border-accent" : "border-transparent text-muted"}`}
           >
             {item}
           </button>
@@ -118,7 +140,7 @@ function ExplorePage() {
               key={row.symbol}
               to="/chart"
               search={{ symbol: row.symbol }}
-              className="flex items-center justify-between rounded-2xl bg-field px-3 py-3"
+              className="flex items-center justify-between border-b border-line py-4"
             >
               <span className="font-medium">
                 {row.symbol} · {row.name}
@@ -156,7 +178,7 @@ function ExplorePage() {
                 key={row.symbol}
                 to="/chart"
                 search={{ symbol: row.symbol }}
-                className="flex items-center justify-between rounded-2xl bg-field px-3 py-3"
+                className="flex items-center justify-between border-b border-line py-4"
               >
                 <span className="font-medium">{row.name}</span>
                 <span className="text-right text-sm tabular-nums">
@@ -182,6 +204,42 @@ function ExplorePage() {
             )}
           </div>
         )}
+      {!needle &&
+        chip === "Movers" &&
+        (["Gainers", "Losers"] as const).map((side) => {
+          const dir = side === "Gainers" ? 1 : -1;
+          const hits = catalog
+            .filter((r) => r.changePct != null && r.changePct * dir > 0)
+            .sort((a, b) => dir * (b.changePct! - a.changePct!));
+          return (
+            <section key={side} className="mt-5">
+              <h2 className="text-lg font-semibold">{side}</h2>
+              {hits.map((row) => (
+                <Link
+                  key={row.symbol}
+                  className="flex items-center justify-between border-b border-line py-4"
+                  to="/chart"
+                  search={{ symbol: row.symbol }}
+                >
+                  {row.symbol}
+                  <span>
+                    {fmtPx(row.price)}{" "}
+                    <span className={dir > 0 ? "text-up" : "text-down"}>
+                      {fmtPct(row.changePct)}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+              {!hits.length && (
+                <p className="py-3 text-muted">
+                  {quotes
+                    ? "No matching quotes available."
+                    : "Checking markets…"}
+                </p>
+              )}
+            </section>
+          );
+        })}
       {!needle && chip === "News" && (
         <>
           <div className="mt-5 grid grid-cols-2 gap-3">
@@ -190,7 +248,7 @@ function ExplorePage() {
                 key={row.symbol}
                 to="/chart"
                 search={{ symbol: row.symbol }}
-                className="rounded-2xl bg-field p-4"
+                className="border-b border-line py-3"
               >
                 <p className="text-sm text-muted">{row.title}</p>
                 <p className="mt-2 text-lg font-semibold tabular-nums">
